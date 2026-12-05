@@ -339,15 +339,19 @@ void commandInfo(upnp::HttpClient& http, const std::string& url, bool withScpd) 
     if (info.findService(upnp::kAVTransportServicePrefix)) {
         auto renderer = upnp::RendererClient::connect(http, url);
         if (auto* cm = renderer.connectionManager()) {
+            // Query first, then write the key: with `out << key << query()`
+            // the key is already written when the query throws (C++17
+            // sequencing), leaving invalid JSON.
             try {
-                out << ",\n  \"sink\": " << jsonList(cm->getProtocolInfo().sink);
+                auto sink = cm->getProtocolInfo().sink;
+                out << ",\n  \"sink\": " << jsonList(sink);
             } catch (const upnp::UpnpException& e) {
                 out << ",\n  \"sink_error\": " << jsonString(e.what());
             }
         }
         try {
-            out << ",\n  \"transport_actions\": "
-                << jsonList(renderer.avTransport().getCurrentTransportActions());
+            auto actions = renderer.avTransport().getCurrentTransportActions();
+            out << ",\n  \"transport_actions\": " << jsonList(actions);
         } catch (const upnp::UpnpException& e) {
             out << ",\n  \"transport_actions_error\": " << jsonString(e.what());
         }
@@ -376,11 +380,18 @@ void commandStatus(upnp::RendererClient& renderer) {
         out << ",\n  \"media_info_error\": " << jsonString(e.what());
     }
     if (auto* rc = renderer.renderingControl()) {
+        // Each value is fetched before its key is written (see commandInfo).
         try {
-            out << ",\n  \"volume\": " << rc->getVolume();
-            out << ",\n  \"mute\": " << (rc->getMute() ? "true" : "false");
+            unsigned volume = rc->getVolume();
+            out << ",\n  \"volume\": " << volume;
         } catch (const upnp::UpnpException& e) {
-            out << ",\n  \"rendering_control_error\": " << jsonString(e.what());
+            out << ",\n  \"volume_error\": " << jsonString(e.what());
+        }
+        try {
+            bool mute = rc->getMute();
+            out << ",\n  \"mute\": " << (mute ? "true" : "false");
+        } catch (const upnp::UpnpException& e) {
+            out << ",\n  \"mute_error\": " << jsonString(e.what());
         }
     }
     out << "\n}\n";

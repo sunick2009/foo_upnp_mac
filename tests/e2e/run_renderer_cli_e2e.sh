@@ -13,6 +13,7 @@ MOCK_RENDERER="$3"
 SERVER_PORT="${E2E_CLI_SERVER_PORT:-18297}"
 RENDERER_PORT="${E2E_CLI_RENDERER_PORT:-18496}"
 SSDP_PORT="${E2E_CLI_SSDP_PORT:-18495}"
+REJECT_PORT="${E2E_CLI_REJECT_PORT:-18494}"
 SERVER="http://127.0.0.1:${SERVER_PORT}/rootDesc.xml"
 RENDERER="http://127.0.0.1:${RENDERER_PORT}/description.xml"
 
@@ -24,9 +25,14 @@ SERVER_PID=$!
 python3 "$MOCK_RENDERER" --port "$RENDERER_PORT" --ssdp-port "$SSDP_PORT" \
     --transition-delay 0.2 --track-seconds 30 2>/dev/null &
 RENDERER_PID=$!
-trap 'kill "$SERVER_PID" "$RENDERER_PID" 2>/dev/null || true' EXIT
+# Rejects every query that info/status tolerate (Codex review on #34).
+python3 "$MOCK_RENDERER" --port "$REJECT_PORT" --reject GetProtocolInfo \
+    --reject GetCurrentTransportActions --reject GetVolume --reject GetMute 2>/dev/null &
+REJECT_PID=$!
+REJECTING="http://127.0.0.1:${REJECT_PORT}/description.xml"
+trap 'kill "$SERVER_PID" "$RENDERER_PID" "$REJECT_PID" 2>/dev/null || true' EXIT
 
-for url in "$SERVER" "$RENDERER"; do
+for url in "$SERVER" "$RENDERER" "$REJECTING"; do
     i=0
     until python3 -c "import urllib.request; urllib.request.urlopen('$url', timeout=1)" 2>/dev/null; do
         i=$((i + 1))
@@ -102,5 +108,13 @@ OUT=$("$CLI" renderer load --renderer "$RENDERER" --server "$SERVER" --object-id
 "$CLI" renderer bogus --renderer "$RENDERER" > /dev/null 2>&1; CODE=$?
 [ "$CODE" -eq 2 ] || { set -e; fail "unknown command exited $CODE"; }
 set -e
+
+echo "--- tolerated query failures still give valid JSON ---"
+OUT=$("$CLI" renderer info --renderer "$REJECTING")
+echo "$OUT" | json_get "['sink_error']" | grep -q "401" || fail "info sink_error: $OUT"
+echo "$OUT" | json_get "['transport_actions_error']" | grep -q "401" || fail "info actions: $OUT"
+OUT=$("$CLI" renderer status --renderer "$REJECTING")
+echo "$OUT" | json_get "['volume_error']" | grep -q "401" || fail "status volume_error: $OUT"
+echo "$OUT" | json_get "['mute_error']" | grep -q "401" || fail "status mute_error: $OUT"
 
 echo "PASS: all renderer CLI e2e assertions"
