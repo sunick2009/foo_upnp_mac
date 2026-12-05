@@ -1,0 +1,149 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include "component/RendererQueue.hpp"
+
+using component::QueueCommand;
+using component::QueueEntry;
+using component::RendererQueue;
+using component::RendererSnapshot;
+using upnp::TransportState;
+
+namespace {
+
+std::vector<QueueEntry> threeTracks() {
+    return {{"http://s/1", "<m1/>", "One"}, {"http://s/2", "<m2/>", "Two"},
+            {"http://s/3", "<m3/>", "Three"}};
+}
+
+RendererSnapshot snap(TransportState state, const std::string& uri) { return {state, uri}; }
+
+} // namespace
+
+TEST_CASE("replace starts playing the chosen entry", "[adapter][queue][renderer]") {
+    RendererQueue queue;
+    CHECK(queue.replace(threeTracks(), 1) == QueueCommand::play(1));
+    CHECK(queue.active());
+    CHECK(queue.currentIndex() == 1u);
+
+    CHECK(queue.replace({}, 0) == QueueCommand::none());
+    CHECK_FALSE(queue.active());
+    CHECK(queue.replace(threeTracks(), 7) == QueueCommand::none());
+}
+
+TEST_CASE("gapless: queue next once playing, follow the renderer's advance",
+          "[adapter][queue][renderer]") {
+    RendererQueue queue;
+    queue.replace(threeTracks());
+
+    // Before our URI shows up nothing happens.
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "")) == QueueCommand::none());
+    CHECK(queue.onPoll(snap(TransportState::Transitioning, "http://s/1")) ==
+          QueueCommand::setNext(1));
+    // Sent once only.
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://s/1")) == QueueCommand::none());
+
+    // Renderer moved to track 2 by itself: follow and queue track 3.
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://s/2")) == QueueCommand::setNext(2));
+    CHECK(queue.currentIndex() == 1u);
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://s/3")) == QueueCommand::none());
+    CHECK(queue.currentIndex() == 2u);
+
+    // End of the last track: nothing more to do, queue stays for Previous.
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "http://s/3")) == QueueCommand::none());
+    CHECK(queue.active());
+}
+
+TEST_CASE("without SetNext: push the next entry when the renderer stops",
+          "[adapter][queue][renderer]") {
+    RendererQueue queue;
+    queue.setNextSupported(false);
+    queue.replace(threeTracks());
+
+    // A STOPPED before the entry ever played must not skip it.
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "http://s/1")) == QueueCommand::none());
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://s/1")) == QueueCommand::none());
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "http://s/1")) == QueueCommand::play(1));
+    CHECK(queue.currentIndex() == 1u);
+    // The old URI lingering while stopped is not a takeover.
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "http://s/1")) == QueueCommand::none());
+    CHECK(queue.active());
+}
+
+TEST_CASE("a renderer fault on SetNext falls back to stop-and-push",
+          "[adapter][queue][renderer]") {
+    RendererQueue queue;
+    queue.replace(threeTracks());
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://s/1")) == QueueCommand::setNext(1));
+    queue.setNextSupported(false); // controller saw fault 401/602
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "http://s/1")) == QueueCommand::play(1));
+}
+
+TEST_CASE("user stop does not auto-advance until resumed", "[adapter][queue][renderer]") {
+    RendererQueue queue;
+    queue.setNextSupported(false);
+    queue.replace(threeTracks());
+    queue.onPoll(snap(TransportState::Playing, "http://s/1"));
+    queue.userStopped();
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "http://s/1")) == QueueCommand::none());
+    queue.userResumed();
+    queue.onPoll(snap(TransportState::Playing, "http://s/1"));
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "http://s/1")) == QueueCommand::play(1));
+}
+
+TEST_CASE("someone else playing on the renderer deactivates the queue",
+          "[adapter][queue][renderer]") {
+    RendererQueue queue;
+    queue.replace(threeTracks());
+    queue.onPoll(snap(TransportState::Playing, "http://s/1"));
+    CHECK(queue.onPoll(snap(TransportState::Playing, "file://C:/local.flac")) ==
+          QueueCommand::none());
+    CHECK_FALSE(queue.active());
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "")) == QueueCommand::none());
+    CHECK(queue.userNext() == QueueCommand::none());
+}
+
+TEST_CASE("user next and previous", "[adapter][queue][renderer]") {
+    RendererQueue queue;
+    queue.replace(threeTracks());
+    CHECK(queue.userPrevious(0.5) == QueueCommand::seekToStart()); // first entry
+    CHECK(queue.userNext() == QueueCommand::play(1));
+    CHECK(queue.userPrevious(10.0) == QueueCommand::seekToStart());
+    CHECK(queue.userPrevious(1.0) == QueueCommand::play(0));
+    CHECK(queue.userPrevious(std::nullopt) == QueueCommand::seekToStart());
+    queue.userNext();
+    queue.userNext();
+    CHECK(queue.currentIndex() == 2u);
+    CHECK(queue.userNext() == QueueCommand::none()); // end of queue
+}
+
+TEST_CASE("a renderer that never echoes our URI falls back to state-only advancing",
+          "[adapter][queue][renderer]") {
+    RendererQueue queue;
+    queue.replace(threeTracks());
+    // First report already differs (e.g. a proxied URL): not a takeover.
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://renderer/proxy?id=1")) ==
+          QueueCommand::none());
+    CHECK(queue.active());
+    CHECK(queue.ignoresUris());
+    CHECK_FALSE(queue.nextSupported());
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "http://renderer/proxy?id=1")) ==
+          QueueCommand::play(1));
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://renderer/proxy?id=2")) ==
+          QueueCommand::none());
+    CHECK(queue.active());
+
+    // A new queue re-learns: clear() resets the URI heuristics.
+    queue.setNextSupported(true);
+    queue.replace(threeTracks());
+    CHECK_FALSE(queue.ignoresUris());
+}
+
+TEST_CASE("after our URI was echoed, a foreign URI is a takeover",
+          "[adapter][queue][renderer]") {
+    RendererQueue queue;
+    queue.replace(threeTracks());
+    queue.onPoll(snap(TransportState::Playing, "http://s/1"));
+    queue.onPoll(snap(TransportState::Playing, "http://elsewhere/x"));
+    CHECK_FALSE(queue.active());
+    CHECK_FALSE(queue.ignoresUris());
+}

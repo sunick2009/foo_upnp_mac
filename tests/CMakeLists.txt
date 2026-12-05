@@ -11,6 +11,7 @@ add_executable(upnp_tests
     adapter/test_browse_pager.cpp
     adapter/test_hint_fields.cpp
     adapter/test_recursive_browse_collector.cpp
+    adapter/test_renderer_queue.cpp
     adapter/test_server_list_store.cpp
     http/test_http_client.cpp
     integration/test_content_directory_client.cpp
