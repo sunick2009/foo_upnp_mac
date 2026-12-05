@@ -24,7 +24,8 @@ verified yet, see the quirk flags below to imitate deviations):
     - Track length comes from the duration="H:MM:SS" attribute of <res>
       in the pushed DIDL-Lite metadata; without it, --track-seconds.
     - At end of track: if SetNextAVTransportURI was given, the renderer
-      advances to it (gapless); otherwise it stops and rewinds to 0.
+      advances to it gaplessly (stays PLAYING, no TRANSITIONING);
+      otherwise it stops and rewinds to 0.
     - Next advances to the next URI (711 when none); Previous restarts
       the current track.
     - Seek supports REL_TIME and ABS_TIME (H:MM:SS[.fff]); other units
@@ -124,16 +125,21 @@ def format_hms(seconds):
 
 
 def duration_from_didl(metadata):
-    """First duration="..." attribute of a <res> in DIDL-Lite, or None."""
+    """duration attribute of the first <res> in DIDL-Lite, or None.
+    Parsed as XML so quoting style and namespace prefixes don't matter."""
     if not metadata:
         return None
-    match = re.search(r'<res\b[^>]*\bduration="([^"]+)"', metadata)
-    if not match:
-        return None
     try:
-        return parse_hms(match.group(1))
-    except ValueError:
+        root = ET.fromstring(metadata)
+    except ET.ParseError:
         return None
+    for element in root.iter():
+        if element.tag.split("}", 1)[-1] == "res" and "duration" in element.attrib:
+            try:
+                return parse_hms(element.attrib["duration"])
+            except ValueError:
+                return None
+    return None
 
 
 # --------------------------------------------------------------- state
@@ -199,14 +205,21 @@ class Renderer:
         else:
             self._set_state("PLAYING")
 
-    def _advance(self):
-        """Move to the queued next track; False when there is none."""
+    def _advance(self, gapless=False):
+        """Move to the queued next track; False when there is none.
+        gapless: natural end of track; playback continues in PLAYING
+        without the TRANSITIONING delay a Play or Next goes through."""
         if self.next is None:
             return False
         was_active = self.state in ("PLAYING", "TRANSITIONING")
         self._load(self.next)
         self.next = None
-        if was_active:
+        if was_active and gapless and self.state == "PLAYING":
+            self.play_started = time.monotonic()
+            self.play_base = 0.0
+            self.events.append((round(time.monotonic(), 3), "PLAYING (advanced)"))
+            del self.events[:-50]
+        elif was_active:
             self._begin_play()
         else:
             self._set_state("STOPPED")
@@ -221,7 +234,7 @@ class Renderer:
                 self._set_state("PLAYING")
             elif self.state == "PLAYING" and \
                     self._now_position() >= self.current.duration:
-                if not self._advance():
+                if not self._advance(gapless=True):
                     self._set_state("STOPPED")
                     self.position = 0.0
 

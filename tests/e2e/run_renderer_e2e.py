@@ -154,8 +154,12 @@ def run():
     wait_state("PLAYING")
 
     print("--- gapless advance via SetNextAVTransportURI ---")
-    avt("SetNextAVTransportURI", NextURI="http://x/t2.wav",
-        NextURIMetaData=DIDL.format(n=2, secs=1))
+    # Single quotes and a prefixed DIDL namespace: duration must still be read.
+    prefixed = ("<d:DIDL-Lite xmlns:d='urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/'>"
+                "<d:item id='t2' parentID='0' restricted='1'>"
+                "<d:res protocolInfo='http-get:*:audio/wav:*' duration='0:00:01'>"
+                "http://x/t2.wav</d:res></d:item></d:DIDL-Lite>")
+    avt("SetNextAVTransportURI", NextURI="http://x/t2.wav", NextURIMetaData=prefixed)
     check(avt("GetMediaInfo")[1]["NextURI"] == "http://x/t2.wav", "NextURI not stored")
     end = time.time() + 5
     while time.time() < end and \
@@ -164,6 +168,14 @@ def run():
     check(avt("GetPositionInfo")[1]["TrackURI"] == "http://x/t2.wav",
           "renderer did not advance to the next URI")
     check(avt("GetMediaInfo")[1]["NextURI"] == "", "NextURI not consumed")
+    check(avt("GetPositionInfo")[1]["TrackDuration"] == "0:00:01",
+          "duration not read from prefixed / single-quoted DIDL")
+    snap = json.loads(urllib.request.urlopen(f"{BASE}/state").read())
+    check(snap["TransportState"] == "PLAYING", f"advance left PLAYING: {snap['TransportState']}")
+    labels = [label for _, label in snap["Events"]]
+    after = labels[labels.index("PLAYING (advanced)") + 1:] if "PLAYING (advanced)" in labels else None
+    check(after is not None and "TRANSITIONING" not in after[:1],
+          f"gapless advance went through TRANSITIONING: {labels}")
 
     print("--- end of track without next -> STOPPED ---")
     wait_state("STOPPED", timeout=5)
