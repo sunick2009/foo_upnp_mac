@@ -41,7 +41,7 @@ MVP 只解決一件事：
 
 ## 延後功能
 
-- SSDP discovery。
+- ~~SSDP discovery。~~ 隨 ADR-018 提前實作（#26）。
 - album art 顯示。
 - Search action。
 - 大型目錄快取。
@@ -53,7 +53,9 @@ MVP 只解決一件事：
 
 - MediaServer。
 - Renderer。
-- Control Point 控制其他裝置。
+- ~~Control Point 控制其他裝置。~~ 2026-12-05 起納入範圍：控制遠端
+  MediaRenderer（AVTransport + RenderingControl），只推送 DMS 上的 URL，
+  見 ADR-018。
 - transcoding。
-- UPnP event subscription。
+- UPnP event subscription（Renderer 狀態 v1 以輪詢取得，見 ADR-018）。
 - 網際網路遠端 UPnP relay。

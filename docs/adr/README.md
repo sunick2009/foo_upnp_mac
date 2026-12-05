@@ -24,3 +24,4 @@
 | [ADR-015](ADR-015-server-list-persistence.md) | Server 清單持久化 | Accepted |
 | [ADR-016](ADR-016-playlist-integration.md) | Playlist 整合 — 加入語意與 metadata 預填 | Accepted |
 | [ADR-017](ADR-017-component-threading-model.md) | Component 執行緒模型 | Accepted |
+| [ADR-018](ADR-018-renderer-control.md) | 遠端控制 UPnP Renderer（新增 Control Point 角色） | Accepted |

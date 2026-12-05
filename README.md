@@ -7,7 +7,9 @@ Media Server 的 device description URL，瀏覽 ContentDirectory，
 並將遠端音樂加入 foobar2000 playlist 播放。
 
 第一版不是完整 `foo_upnp` clone，而是輕量的 Digital Media Server Browser。
-不做 MediaServer / Renderer / 轉碼 / SSDP discovery（見 `docs/02`）。
+不做 MediaServer / Renderer / 轉碼（見 `docs/02`）。開發中：以 Control Point
+遠端控制 UPnP Renderer（例如 Windows 版 foo_upnp）與 SSDP discovery，
+見 `docs/adr/ADR-018`。
 
 ## 目前狀態
 
@@ -111,7 +113,7 @@ CLI 與未來的 component 共用同一套邏輯。設計決策見 `docs/adr/`�
 
 ```text
 docs/                 規劃文件（goal / scope / architecture / testing / risks）
-docs/adr/             13 個 Architecture Decision Records（全部 Accepted）
+docs/adr/             18 個 Architecture Decision Records（全部 Accepted）
 docs/15_domain_glossary.md   UPnP 術語表
 docs/phase0-cli.md    CLI build / usage / e2e 測試指南
 gitlab/               GitLab issues / labels / milestones 草稿
@@ -127,5 +129,7 @@ gitlab/               GitLab issues / labels / milestones 草稿
   `docs/21_manual_test_checklist.md`）
 - **M5（🔄 進行中）**：server 相容性——MiniDLNA 1.3.3 已完成基線
   （CLI + 元件級，`docs/10`）；Jellyfin / Plex 待測
-- **M6**：SSDP discovery、release packaging（`docs/12`；v0.2.0 beta
+- **Renderer 控制（🔄 規劃完成）**：Play To、傳輸控制、SSDP discovery
+  （ADR-018；issue #24–#28）
+- **M6**：release packaging（`docs/12`；v0.2.0 beta
   打包已就緒，見 `docs/22`）

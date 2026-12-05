@@ -41,11 +41,12 @@ DMS 指 Digital Media Server。這個名稱比 `foo_upnp_browser_mac` 更精準�
 
 - foobar2000 自己當 UPnP MediaServer。
 - foobar2000 自己當 UPnP Renderer。
-- 控制其他 UPnP Renderer。
+- ~~控制其他 UPnP Renderer。~~ 2026-12-05 起納入範圍：以 Control Point
+  控制遠端 Renderer（Play To + 傳輸控制），見 ADR-018。
 - 音訊轉碼。
 - per-device profile。
 - 完整 DLNA 相容性矩陣。
-- 強制依賴 SSDP discovery。
+- 強制依賴 SSDP discovery（SSDP 隨 ADR-018 提前實作，但手動 URL 仍保留）。
 
 ## 設計原則
 
