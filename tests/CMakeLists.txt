@@ -49,4 +49,12 @@ if(Python3_FOUND)
                 ${CMAKE_SOURCE_DIR}/tools/mock_upnp_server.py
     )
     set_tests_properties(e2e_mock_server PROPERTIES TIMEOUT 60)
+
+    # Guards the mock MediaRenderer used as the control-point test double
+    add_test(NAME e2e_mock_renderer
+        COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/e2e/run_renderer_e2e.py
+                ${CMAKE_SOURCE_DIR}/tools/mock_upnp_renderer.py
+    )
+    set_tests_properties(e2e_mock_renderer PROPERTIES TIMEOUT 60)
 endif()

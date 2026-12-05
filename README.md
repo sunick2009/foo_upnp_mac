@@ -101,7 +101,7 @@ src/core/upnp/      UrlResolver / DeviceDescriptionParser /
                     DidlLiteParser / ResourceSelector /
                     ContentDirectoryClient（orchestrator）
 tests/              Catch2 unit + integration + scripted e2e（mock server）
-tools/              python mock UPnP server
+tools/              python mock UPnP server 與 mock MediaRenderer
 ```
 
 Core library 不依賴 foobar2000 SDK / Cocoa / Objective-C runtime，
