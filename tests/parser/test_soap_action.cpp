@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <pugixml.hpp>
+
 #include "TestHelpers.hpp"
 #include "upnp/SoapAction.hpp"
 #include "upnp/UpnpError.hpp"
@@ -67,4 +69,13 @@ TEST_CASE("action response fault and mismatch errors", "[parser][soap][renderer]
                     upnp::XmlParseException);
     CHECK_THROWS_AS(SoapActionResponseParser::parse("not xml <", "Play"),
                     upnp::XmlParseException);
+}
+
+TEST_CASE("action request has exactly one XML declaration and parses",
+          "[parser][soap][renderer]") {
+    auto req = SoapActionRequestBuilder::build(kAvt, "Play", {{"InstanceID", "0"}, {"Speed", "1"}});
+    CHECK(req.body.rfind("<?xml", 0) == 0);
+    CHECK(req.body.find("<?xml", 1) == std::string::npos);
+    pugi::xml_document doc;
+    CHECK(doc.load_string(req.body.c_str()));
 }

@@ -44,7 +44,9 @@ SoapRequest SoapBrowseRequestBuilder::build(const std::string& serviceType,
 
     std::ostringstream out;
     out << R"(<?xml version="1.0" encoding="utf-8"?>)" << "\n";
-    doc.save(out, "", pugi::format_raw);
+    // The declaration is written above; without format_no_declaration
+    // pugixml would emit a second one and strict parsers reject the body.
+    doc.save(out, "", pugi::format_raw | pugi::format_no_declaration);
 
     SoapRequest req;
     req.body = out.str();
