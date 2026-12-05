@@ -90,7 +90,11 @@ QueueCommand RendererQueue::onPoll(const RendererSnapshot& snapshot) {
 
     if (isPlayingLike(snapshot.state)) {
         sawPlaying_ = true;
-        if (nextSupported_ && !nextQueued_ && current_ + 1 < entries_.size()) {
+        // Adjacent entries with the same URI cannot be told apart in a
+        // poll, so a gapless advance would go unnoticed: let that one
+        // boundary use the stop-and-push path instead.
+        if (nextSupported_ && !nextQueued_ && current_ + 1 < entries_.size() &&
+            entries_[current_ + 1].uri != entries_[current_].uri) {
             nextQueued_ = true;
             return QueueCommand::setNext(current_ + 1);
         }

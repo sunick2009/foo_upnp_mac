@@ -122,12 +122,13 @@ NSImage* symbol(NSString* name, NSString* description) {
 
 - (NSString*)rendererName {
     if (!_session) return nil;
-    NSInteger index = _rendererPopup.indexOfSelectedItem;
-    if (index >= 0 && index < (NSInteger)_renderers.size()) {
-        NSString* name = toNS(_renderers[(size_t)index].name);
-        if (name.length > 0) return name;
+    // Match by URL, not popup index: the popup has a placeholder item
+    // before the renderers (Codex review on #35).
+    const std::string& url = _session->descriptionUrl();
+    for (const auto& r : _renderers) {
+        if (r.url == url && !r.name.empty()) return toNS(r.name);
     }
-    return toNS(_session->descriptionUrl());
+    return toNS(url);
 }
 
 #pragma mark - View
@@ -632,8 +633,14 @@ NSImage* symbol(NSString* name, NSString* description) {
                 return;
             }
             const size_t count = entries.size();
-            const size_t start = std::min(entryStart, count - 1);
-            component::QueueCommand command = _queue.replace(std::move(entries), start);
+            if (entryStart >= count) {
+                // Only tracks before the selection are playable: do not
+                // start one the user did not pick (Codex review on #35).
+                report([NSString stringWithFormat:
+                           @"「%@」不支援所選曲目及其後曲目的格式，沒有可播放的項目", name]);
+                return;
+            }
+            component::QueueCommand command = _queue.replace(std::move(entries), entryStart);
             [self execute:command];
             NSString* skippedText = skipped > 0
                 ? [NSString stringWithFormat:@"，略過 %zu 首（Renderer 不支援其格式）", skipped]

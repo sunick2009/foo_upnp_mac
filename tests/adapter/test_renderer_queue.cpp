@@ -147,3 +147,21 @@ TEST_CASE("after our URI was echoed, a foreign URI is a takeover",
     CHECK_FALSE(queue.active());
     CHECK_FALSE(queue.ignoresUris());
 }
+
+TEST_CASE("adjacent entries with the same URI advance by stop-and-push",
+          "[adapter][queue][renderer]") {
+    // Codex review on #35: [A, A, B] with SetNext never reached B.
+    RendererQueue queue;
+    queue.replace({{"http://s/a", "", "A"}, {"http://s/a", "", "A again"},
+                   {"http://s/b", "", "B"}});
+
+    // No SetNext for the identical second A.
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://s/a")) == QueueCommand::none());
+    // First A ends: push the second A.
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "http://s/a")) == QueueCommand::play(1));
+    CHECK(queue.currentIndex() == 1u);
+    // Second A plays: B differs, so it can be queued gaplessly.
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://s/a")) == QueueCommand::setNext(2));
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://s/b")) == QueueCommand::none());
+    CHECK(queue.currentIndex() == 2u);
+}
