@@ -67,6 +67,19 @@ CLI 對 `http://10.102.0.10:2333/DeviceDescription.xml` 全部通過：
   ResourceSelector 正確選 `audio/wav`（L16 不在優先清單 → fallback 規則生效）。
 - **HTTP Range**：resource URL 回傳 `Accept-Ranges: bytes`。
 
+### foo_upnp 0.99.49 服務盤點（2026-12-05，`renderer info --scpd`）
+
+Renderer 仍未啟用，description 只有 MediaServer。各服務 SCPD 宣告的 action：
+
+| 服務 | Actions |
+|---|---|
+| ContentDirectory:1 | Browse, GetSortCapabilities, GetSystemUpdateID, GetSearchCapabilities, Search |
+| ConnectionManager:1 | GetCurrentConnectionInfo, GetProtocolInfo, GetCurrentConnectionIDs |
+| X_MS_MediaReceiverRegistrar:1 | IsAuthorized, RegisterDevice, IsValidated |
+| `urn:bubblesoft-com:service:Control:1` | Restart |
+
+Renderer 啟用後以同一指令補上 AVTransport / RenderingControl 的盤點（#27）。
+
 ### foo_upnp quirks（相容性差異）
 
 1. **Device description 路徑是 `/DeviceDescription.xml`**，不是 `rootDesc.xml`。
