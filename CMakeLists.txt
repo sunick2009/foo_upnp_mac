@@ -76,6 +76,7 @@ add_library(upnp_adapter
     src/component/BrowsePager.cpp
     src/component/HintFields.cpp
     src/component/RecursiveBrowseCollector.cpp
+    src/component/RendererQueue.cpp
     src/component/ServerListStore.cpp
 )
 
