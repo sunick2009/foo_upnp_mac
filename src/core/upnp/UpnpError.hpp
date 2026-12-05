@@ -52,4 +52,11 @@ public:
     explicit NoResourceException(const std::string& msg) : UpnpException(msg) {}
 };
 
+// SSDP discovery could not run: socket creation, multicast setup or
+// send failed (ADR-018). Receiving no responses is not an error.
+class DiscoveryException : public UpnpException {
+public:
+    explicit DiscoveryException(const std::string& msg) : UpnpException(msg) {}
+};
+
 } // namespace upnp

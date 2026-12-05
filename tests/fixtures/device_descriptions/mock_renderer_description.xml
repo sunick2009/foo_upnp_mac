@@ -1,0 +1,37 @@
+<?xml version="1.0" ?>
+<root xmlns="urn:schemas-upnp-org:device-1-0">
+  <specVersion>
+    <major>1</major>
+    <minor>0</minor>
+  </specVersion>
+  <device>
+    <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
+    <friendlyName>Mock UPnP Renderer</friendlyName>
+    <manufacturer>foo_dms_browser_mac test tools</manufacturer>
+    <modelName>mock_upnp_renderer.py</modelName>
+    <UDN>uuid:00000000-mock-0000-0000-00000000rend</UDN>
+    <serviceList>
+      <service>
+        <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+        <serviceId>urn:upnp-org:serviceId:AVTransport</serviceId>
+        <SCPDURL>/scpd/AVTransport.xml</SCPDURL>
+        <controlURL>/ctl/AVTransport</controlURL>
+        <eventSubURL>/evt/AVTransport</eventSubURL>
+      </service>
+      <service>
+        <serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType>
+        <serviceId>urn:upnp-org:serviceId:RenderingControl</serviceId>
+        <SCPDURL>/scpd/RenderingControl.xml</SCPDURL>
+        <controlURL>/ctl/RenderingControl</controlURL>
+        <eventSubURL>/evt/RenderingControl</eventSubURL>
+      </service>
+      <service>
+        <serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType>
+        <serviceId>urn:upnp-org:serviceId:ConnectionManager</serviceId>
+        <SCPDURL>/scpd/ConnectionManager.xml</SCPDURL>
+        <controlURL>/ctl/ConnectionManager</controlURL>
+        <eventSubURL>/evt/ConnectionManager</eventSubURL>
+      </service>
+    </serviceList>
+  </device>
+</root>

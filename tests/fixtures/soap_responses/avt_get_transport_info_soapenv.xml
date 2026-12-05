@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/" SOAP-ENV:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
+  <SOAP-ENV:Body>
+    <m:GetTransportInfoResponse xmlns:m="urn:schemas-upnp-org:service:AVTransport:1">
+      <CurrentTransportState>PAUSED_PLAYBACK</CurrentTransportState>
+      <CurrentTransportStatus>OK</CurrentTransportStatus>
+      <CurrentSpeed>1</CurrentSpeed>
+    </m:GetTransportInfoResponse>
+  </SOAP-ENV:Body>
+</SOAP-ENV:Envelope>

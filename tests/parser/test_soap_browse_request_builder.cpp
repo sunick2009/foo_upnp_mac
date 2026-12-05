@@ -61,3 +61,12 @@ TEST_CASE("ObjectID with XML special characters is escaped", "[builder][soap]") 
     // raw body must not contain the unescaped sequence
     CHECK(req.body.find("a<b&") == std::string::npos);
 }
+
+TEST_CASE("Browse request has exactly one XML declaration and parses", "[builder][soap]") {
+    auto req = upnp::SoapBrowseRequestBuilder::build(
+        "urn:schemas-upnp-org:service:ContentDirectory:1", upnp::BrowseParams{});
+    CHECK(req.body.rfind("<?xml", 0) == 0);
+    CHECK(req.body.find("<?xml", 1) == std::string::npos);
+    pugi::xml_document doc;
+    CHECK(doc.load_string(req.body.c_str()));
+}

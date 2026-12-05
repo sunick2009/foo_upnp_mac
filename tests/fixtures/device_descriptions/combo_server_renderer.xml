@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<!-- Hand-written: a root MediaServer with an embedded MediaRenderer, both
+     with a ConnectionManager, and a URLBase. Exercises service lookup by
+     owning device (ADR-018). -->
+<root xmlns="urn:schemas-upnp-org:device-1-0">
+  <specVersion><major>1</major><minor>0</minor></specVersion>
+  <URLBase>http://192.168.1.60:5000/</URLBase>
+  <device>
+    <deviceType>urn:schemas-upnp-org:device:MediaServer:1</deviceType>
+    <friendlyName>Combo Box</friendlyName>
+    <UDN>uuid:aaaaaaaa-0000-0000-0000-000000000001</UDN>
+    <serviceList>
+      <service>
+        <serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType>
+        <serviceId>urn:upnp-org:serviceId:ConnectionManager</serviceId>
+        <controlURL>server/cm</controlURL>
+        <eventSubURL>server/cm/evt</eventSubURL>
+        <SCPDURL>server/cm.xml</SCPDURL>
+      </service>
+      <service>
+        <serviceType>urn:schemas-upnp-org:service:ContentDirectory:1</serviceType>
+        <serviceId>urn:upnp-org:serviceId:ContentDirectory</serviceId>
+        <controlURL>server/cd</controlURL>
+        <eventSubURL>server/cd/evt</eventSubURL>
+        <SCPDURL>server/cd.xml</SCPDURL>
+      </service>
+    </serviceList>
+    <deviceList>
+      <device>
+        <deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType>
+        <friendlyName>Combo Box Renderer</friendlyName>
+        <UDN>uuid:aaaaaaaa-0000-0000-0000-000000000002</UDN>
+        <serviceList>
+          <service>
+            <serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType>
+            <serviceId>urn:upnp-org:serviceId:ConnectionManager</serviceId>
+            <controlURL>renderer/cm</controlURL>
+            <eventSubURL>renderer/cm/evt</eventSubURL>
+            <SCPDURL>renderer/cm.xml</SCPDURL>
+          </service>
+          <service>
+            <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>
+            <serviceId>urn:upnp-org:serviceId:AVTransport</serviceId>
+            <controlURL>renderer/avt</controlURL>
+            <eventSubURL>renderer/avt/evt</eventSubURL>
+            <SCPDURL>renderer/avt.xml</SCPDURL>
+          </service>
+          <service>
+            <serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType>
+            <serviceId>urn:upnp-org:serviceId:RenderingControl</serviceId>
+            <controlURL>renderer/rc</controlURL>
+            <eventSubURL>renderer/rc/evt</eventSubURL>
+            <SCPDURL>renderer/rc.xml</SCPDURL>
+          </service>
+          <service>
+            <serviceType>urn:example-com:service:NoControl:1</serviceType>
+            <serviceId>urn:example-com:serviceId:NoControl</serviceId>
+            <controlURL></controlURL>
+            <eventSubURL></eventSubURL>
+            <SCPDURL>renderer/none.xml</SCPDURL>
+          </service>
+        </serviceList>
+      </device>
+    </deviceList>
+  </device>
+</root>

@@ -14,13 +14,20 @@ add_executable(upnp_tests
     adapter/test_server_list_store.cpp
     http/test_http_client.cpp
     integration/test_content_directory_client.cpp
+    integration/test_renderer_client.cpp
     model/test_upnp_object.cpp
     parser/test_device_description_parser.cpp
+    parser/test_device_info.cpp
     parser/test_didl_lite_parser.cpp
+    parser/test_didl_lite_writer.cpp
+    parser/test_protocol_info_match.cpp
     parser/test_resource_selector.cpp
     parser/test_soap_browse_request_builder.cpp
+    parser/test_soap_action.cpp
     parser/test_soap_browse_response_parser.cpp
+    parser/test_upnp_time.cpp
     parser/test_url_resolver.cpp
+    ssdp/test_ssdp_discovery.cpp
 )
 
 # upnp_adapter publicly links (and re-exports headers of) upnp_core.

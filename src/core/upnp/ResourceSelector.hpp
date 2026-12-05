@@ -21,4 +21,14 @@ std::optional<UpnpResource> selectBestResource(
     const std::vector<UpnpResource>& resources,
     const std::vector<std::string>& mimeTypePriority = defaultMimeTypePriority());
 
+// Picks the resource to push to a renderer (ADR-018): like
+// selectBestResource, but only among resources whose protocolInfo is
+// accepted by an entry of the renderer's Sink list (protocolInfoMatches).
+//   - empty sink list (renderer did not report one) -> selectBestResource
+//   - no resource accepted                          -> nullopt
+std::optional<UpnpResource> selectBestResourceForSink(
+    const std::vector<UpnpResource>& resources,
+    const std::vector<std::string>& sinkProtocolInfo,
+    const std::vector<std::string>& mimeTypePriority = defaultMimeTypePriority());
+
 } // namespace upnp

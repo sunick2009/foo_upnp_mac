@@ -4,18 +4,12 @@
 
 #include <pugixml.hpp>
 
+#include "upnp/SoapXml.hpp"
 #include "upnp/UpnpError.hpp"
 
 namespace upnp {
 
 namespace {
-
-// SOAP namespace prefixes vary between servers ("s", "SOAP-ENV", ...),
-// so all lookups match on local name only.
-pugi::xml_node findByLocalName(const pugi::xml_node& scope, const char* localName) {
-    std::string expr = std::string(".//*[local-name()='") + localName + "']";
-    return scope.select_node(expr.c_str()).node();
-}
 
 uint32_t toUint32(const char* text) {
     if (!text || !*text) return 0;
@@ -32,16 +26,7 @@ BrowseResult SoapBrowseResponseParser::parse(const std::string& soapXml) {
             std::string("SOAP response is not valid XML: ") + result.description());
     }
 
-    if (auto fault = findByLocalName(doc, "Fault")) {
-        auto errorCode = findByLocalName(fault, "errorCode");
-        auto errorDesc = findByLocalName(fault, "errorDescription");
-        std::string description = errorDesc ? errorDesc.child_value() : "";
-        if (description.empty()) {
-            auto faultString = findByLocalName(fault, "faultstring");
-            description = faultString ? faultString.child_value() : "unknown SOAP fault";
-        }
-        throw SoapFaultException(toUint32(errorCode.child_value()), description);
-    }
+    throwIfSoapFault(doc);
 
     auto response = findByLocalName(doc, "BrowseResponse");
     if (!response) {

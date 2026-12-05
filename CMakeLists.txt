@@ -43,12 +43,21 @@ FetchContent_MakeAvailable(pugixml)
 # --- Core library --------------------------------------------------------------
 add_library(upnp_core
     src/core/http/HttpClient.cpp
+    src/core/ssdp/SsdpDiscovery.cpp
+    src/core/upnp/AVTransportClient.cpp
+    src/core/upnp/ConnectionManagerClient.cpp
     src/core/upnp/ContentDirectoryClient.cpp
     src/core/upnp/DeviceDescriptionParser.cpp
     src/core/upnp/DidlLiteParser.cpp
+    src/core/upnp/DidlLiteWriter.cpp
+    src/core/upnp/RendererClient.cpp
+    src/core/upnp/RenderingControlClient.cpp
     src/core/upnp/ResourceSelector.cpp
+    src/core/upnp/SoapAction.cpp
     src/core/upnp/SoapBrowseRequestBuilder.cpp
     src/core/upnp/SoapBrowseResponseParser.cpp
+    src/core/upnp/SoapXml.cpp
+    src/core/upnp/UpnpTime.cpp
     src/core/upnp/UrlResolver.cpp
 )
 
