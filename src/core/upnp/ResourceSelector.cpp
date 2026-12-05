@@ -2,6 +2,8 @@
 
 #include <limits>
 
+#include "upnp/ConnectionManagerClient.hpp"
+
 namespace upnp {
 
 const std::vector<std::string>& defaultMimeTypePriority() {
@@ -52,6 +54,24 @@ std::optional<UpnpResource> selectBestResource(
 
     if (!best) return std::nullopt;
     return *best;
+}
+
+std::optional<UpnpResource> selectBestResourceForSink(
+    const std::vector<UpnpResource>& resources,
+    const std::vector<std::string>& sinkProtocolInfo,
+    const std::vector<std::string>& mimeTypePriority) {
+    if (sinkProtocolInfo.empty()) return selectBestResource(resources, mimeTypePriority);
+
+    std::vector<UpnpResource> accepted;
+    for (const auto& resource : resources) {
+        for (const auto& sink : sinkProtocolInfo) {
+            if (protocolInfoMatches(resource.protocolInfo, sink)) {
+                accepted.push_back(resource);
+                break;
+            }
+        }
+    }
+    return selectBestResource(accepted, mimeTypePriority);
 }
 
 } // namespace upnp

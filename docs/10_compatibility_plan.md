@@ -77,6 +77,11 @@ CLI 對 `http://10.102.0.10:2333/DeviceDescription.xml` 全部通過：
    `audio/L16;rate=44100;channels=2`。mimeType 欄位會包含完整參數字串，
    優先清單比對是 exact match，所以帶參數的 mime 走 fallback 路徑。
 4. ObjectID 格式為路徑狀（`0/0/58/0I`），非 flat ID。
+5. **SSDP 回應的 `SERVER` header 名稱被在地化**（2026-12-05，zh-CN Windows）：
+   送出的是 `服务器: UPnP/1.0 DLNADOC/1.50 Platinum/1.0.4.2-bb`，不是
+   `SERVER:`。底層是 Platinum UPnP SDK。探索時不可依賴 SERVER header；
+   `parseSsdpResponse` 只要求 `LOCATION`（測試：`parses a real foo_upnp
+   SSDP response`）。
 
 † 2026-07-18 元件級實測（foobar2000 v2.25.8 ARM64 + DMS Browser
 0.2.0-dev）：browse → All Music 13 首（中日文標題正常）→ 加入 →
