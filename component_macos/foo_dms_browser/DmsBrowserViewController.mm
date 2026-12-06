@@ -196,6 +196,9 @@ struct AddJob {
         [mainStack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor],
         [mainStack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor],
         [scrollView.heightAnchor constraintGreaterThanOrEqualToConstant:180],
+        // Without this the bar keeps its intrinsic width and overflows a
+        // narrow window on both sides (clipped volume slider).
+        [_rendererBar.view.widthAnchor constraintEqualToAnchor:scrollView.widthAnchor],
     ]];
 
     self.view = view;
