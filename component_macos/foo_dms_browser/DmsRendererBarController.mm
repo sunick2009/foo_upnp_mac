@@ -162,7 +162,10 @@ NSImage* symbol(NSString* name, NSString* description) {
     _positionSlider = [NSSlider sliderWithValue:0 minValue:0 maxValue:1 target:self
                                          action:@selector(onSeek:)];
     _positionSlider.continuous = NO;
-    [_positionSlider.widthAnchor constraintGreaterThanOrEqualToConstant:120].active = YES;
+    [_positionSlider.widthAnchor constraintGreaterThanOrEqualToConstant:80].active = YES;
+    // The position slider takes the spare width; the popup shrinks first.
+    [_positionSlider setContentHuggingPriority:NSLayoutPriorityDefaultLow - 1
+                                forOrientation:NSLayoutConstraintOrientationHorizontal];
 
     _timeLabel = [NSTextField labelWithString:@"--:-- / --:--"];
     _timeLabel.font = [NSFont monospacedDigitSystemFontOfSize:[NSFont smallSystemFontSize]
@@ -194,6 +197,8 @@ NSImage* symbol(NSString* name, NSString* description) {
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeLeading;
     stack.spacing = 2;
+    [controls.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
+    [_infoLabel.widthAnchor constraintLessThanOrEqualToAnchor:stack.widthAnchor].active = YES;
     self.view = stack;
 
     [self reloadRendererPopupSelectingUrl:dms::loadSelectedRendererUrl()];
