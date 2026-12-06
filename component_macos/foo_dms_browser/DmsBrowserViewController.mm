@@ -196,9 +196,13 @@ struct AddJob {
         [mainStack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor],
         [mainStack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor],
         [scrollView.heightAnchor constraintGreaterThanOrEqualToConstant:180],
-        // Without this the bar keeps its intrinsic width and overflows a
-        // narrow window on both sides (clipped volume slider).
-        [_rendererBar.view.widthAnchor constraintEqualToAnchor:scrollView.widthAnchor],
+        // Pin the bar to the window's width: otherwise its fitting width
+        // (long status text, all controls) widens the stack past the
+        // window and both sides get clipped.
+        [_rendererBar.view.leadingAnchor constraintEqualToAnchor:mainStack.leadingAnchor
+                                                        constant:mainStack.edgeInsets.left],
+        [_rendererBar.view.trailingAnchor constraintEqualToAnchor:mainStack.trailingAnchor
+                                                         constant:-mainStack.edgeInsets.right],
     ]];
 
     self.view = view;
