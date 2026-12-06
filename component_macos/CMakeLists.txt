@@ -35,6 +35,7 @@ if(ENABLE_FB2K_COMPONENT)
         foo_dms_browser/DmsConfig.mm
         foo_dms_browser/DmsPlaylistIntegration.mm
         foo_dms_browser/DmsPreferencesPage.mm
+        foo_dms_browser/DmsRendererBarController.mm
         foo_dms_browser/DmsTreeNode.mm
         foo_dms_browser/MainMenuCommands.mm
     )

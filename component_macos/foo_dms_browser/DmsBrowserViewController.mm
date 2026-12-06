@@ -2,6 +2,7 @@
 
 #import "DmsBrowserViewController.h"
 
+#import "DmsRendererBarController.h"
 #import "DmsTreeNode.h"
 
 #include <atomic>
@@ -104,6 +105,7 @@ struct AddJob {
     NSImageView* _albumArtView;
     NSTextField* _selectionMetaLabel;
     NSTextField* _statusLabel;
+    DmsRendererBarController* _rendererBar;
     DmsTreeNode* _rootNode; // nil until a server is selected
 
     std::shared_ptr<dms::BrowseSession> _session;
@@ -176,8 +178,13 @@ struct AddJob {
     topBar.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     topBar.spacing = 8;
 
-    NSStackView* mainStack =
-        [NSStackView stackViewWithViews:@[ topBar, scrollView, _detailBar, _statusLabel ]];
+    // Renderer control bar (ADR-018): a child view controller so its
+    // appear/disappear hooks start and stop the renderer poll.
+    _rendererBar = [[DmsRendererBarController alloc] init];
+    [self addChildViewController:_rendererBar];
+
+    NSStackView* mainStack = [NSStackView
+        stackViewWithViews:@[ topBar, scrollView, _detailBar, _statusLabel, _rendererBar.view ]];
     mainStack.orientation = NSUserInterfaceLayoutOrientationVertical;
     mainStack.spacing = 6;
     mainStack.edgeInsets = NSEdgeInsetsMake(8, 8, 6, 8);
@@ -189,6 +196,13 @@ struct AddJob {
         [mainStack.trailingAnchor constraintEqualToAnchor:view.trailingAnchor],
         [mainStack.bottomAnchor constraintEqualToAnchor:view.bottomAnchor],
         [scrollView.heightAnchor constraintGreaterThanOrEqualToConstant:180],
+        // Pin the bar to the window's width: otherwise its fitting width
+        // (long status text, all controls) widens the stack past the
+        // window and both sides get clipped.
+        [_rendererBar.view.leadingAnchor constraintEqualToAnchor:mainStack.leadingAnchor
+                                                        constant:mainStack.edgeInsets.left],
+        [_rendererBar.view.trailingAnchor constraintEqualToAnchor:mainStack.trailingAnchor
+                                                         constant:-mainStack.edgeInsets.right],
     ]];
 
     self.view = view;
@@ -515,11 +529,20 @@ struct AddJob {
     [menu removeAllItems];
     DmsTreeNode* node = [self nodeAtRow:_outlineView.clickedRow];
     if (node == nil) return;
+    NSString* rendererName = _rendererBar.rendererName;
+    NSString* playOnTitle = rendererName
+        ? [NSString stringWithFormat:@"在「%@」上播放", rendererName]
+        : @"在 Renderer 上播放（請先在下方選擇 Renderer）";
     if (node.kind == DmsNodeKindItem) {
         NSMenuItem* add = [menu addItemWithTitle:@"加入到目前播放清單"
                                           action:@selector(onAddClicked:)
                                    keyEquivalent:@""];
         add.target = self;
+        NSMenuItem* playOn = [menu addItemWithTitle:playOnTitle
+                                             action:@selector(onPlayOnRendererClicked:)
+                                      keyEquivalent:@""];
+        playOn.target = self;
+        playOn.enabled = rendererName != nil;
     } else if ([node isContainer]) {
         NSMenuItem* addDirect = [menu addItemWithTitle:@"加入直接子項曲目"
                                                 action:@selector(onAddClicked:)
@@ -533,6 +556,11 @@ struct AddJob {
                                             keyEquivalent:@""];
         addRecursive.target = self;
         addRecursive.enabled = !_addJob;
+        NSMenuItem* playOn = [menu addItemWithTitle:playOnTitle
+                                             action:@selector(onPlayOnRendererClicked:)
+                                      keyEquivalent:@""];
+        playOn.target = self;
+        playOn.enabled = rendererName != nil && !_addJob;
         NSMenuItem* reload = [menu addItemWithTitle:@"重新載入"
                                              action:@selector(onReloadClicked:)
                                       keyEquivalent:@""];
@@ -679,6 +707,66 @@ struct AddJob {
                                error:errorText
                           generation:generation
                                  job:job];
+        });
+    });
+}
+
+#pragma mark - Play on renderer (ADR-018)
+
+// Item: queue the item and the item siblings after it in the same
+// container, starting at the item (like double-clicking in a player).
+// Container: queue its direct child items (fetched on demand if the
+// container was never expanded).
+- (void)onPlayOnRendererClicked:(id)sender {
+    DmsTreeNode* node = [self nodeAtRow:_outlineView.clickedRow];
+    if (node == nil) return;
+    __weak NSTextField* status = _statusLabel;
+    void (^report)(NSString*) = ^(NSString* text) { status.stringValue = text; };
+
+    if (node.kind == DmsNodeKindItem) {
+        DmsTreeNode* parent = [_outlineView parentForItem:node];
+        std::vector<upnp::UpnpObject> objects;
+        size_t start = 0;
+        for (DmsTreeNode* sibling in parent.children) {
+            if (sibling.kind != DmsNodeKindItem) continue;
+            if (sibling == node) start = objects.size();
+            objects.push_back(sibling.object);
+        }
+        if (objects.empty()) objects.push_back(node.object);
+        [_rendererBar playObjects:std::move(objects) startIndex:start report:report];
+        return;
+    }
+    if (![node isContainer]) return;
+    if (node.state == DmsNodeStateLoaded) {
+        std::vector<upnp::UpnpObject> objects;
+        for (DmsTreeNode* child in node.children) {
+            if (child.kind == DmsNodeKindItem) objects.push_back(child.object);
+        }
+        [_rendererBar playObjects:std::move(objects) startIndex:0 report:report];
+        return;
+    }
+    if (_session == nullptr) return;
+    auto session = _session;
+    const NSInteger generation = _generation;
+    const std::string objectId = node.objectId.UTF8String ?: "0";
+    NSString* sourceTitle = [node.title copy] ?: @"";
+    _statusLabel.stringValue =
+        [NSString stringWithFormat:@"正在取得「%@」的曲目…", sourceTitle];
+    dispatch_async(workerQueue(), ^{
+        component::PagedBrowseResult page;
+        NSString* errorText = nil;
+        try {
+            page = session->fetchChildren(objectId);
+        } catch (...) {
+            errorText = describeBrowseError();
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (generation != _generation) return;
+            if (errorText != nil) {
+                _statusLabel.stringValue = errorText;
+                return;
+            }
+            [_rendererBar playObjects:std::move(page.objects) startIndex:0 report:report];
         });
     });
 }

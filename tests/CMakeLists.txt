@@ -11,6 +11,7 @@ add_executable(upnp_tests
     adapter/test_browse_pager.cpp
     adapter/test_hint_fields.cpp
     adapter/test_recursive_browse_collector.cpp
+    adapter/test_renderer_queue.cpp
     adapter/test_server_list_store.cpp
     http/test_http_client.cpp
     integration/test_content_directory_client.cpp
@@ -22,6 +23,7 @@ add_executable(upnp_tests
     parser/test_didl_lite_writer.cpp
     parser/test_protocol_info_match.cpp
     parser/test_resource_selector.cpp
+    parser/test_scpd_parser.cpp
     parser/test_soap_browse_request_builder.cpp
     parser/test_soap_action.cpp
     parser/test_soap_browse_response_parser.cpp
@@ -64,4 +66,13 @@ if(Python3_FOUND)
                 ${CMAKE_SOURCE_DIR}/tools/mock_upnp_renderer.py
     )
     set_tests_properties(e2e_mock_renderer PROPERTIES TIMEOUT 60)
+
+    # CLI discover / renderer commands against both mocks (#27)
+    add_test(NAME e2e_renderer_cli
+        COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/e2e/run_renderer_cli_e2e.sh
+                $<TARGET_FILE:upnp-browser-cli>
+                ${CMAKE_SOURCE_DIR}/tools/mock_upnp_server.py
+                ${CMAKE_SOURCE_DIR}/tools/mock_upnp_renderer.py
+    )
+    set_tests_properties(e2e_renderer_cli PROPERTIES TIMEOUT 60)
 endif()

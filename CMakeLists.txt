@@ -53,6 +53,7 @@ add_library(upnp_core
     src/core/upnp/RendererClient.cpp
     src/core/upnp/RenderingControlClient.cpp
     src/core/upnp/ResourceSelector.cpp
+    src/core/upnp/ScpdParser.cpp
     src/core/upnp/SoapAction.cpp
     src/core/upnp/SoapBrowseRequestBuilder.cpp
     src/core/upnp/SoapBrowseResponseParser.cpp
@@ -75,6 +76,7 @@ add_library(upnp_adapter
     src/component/BrowsePager.cpp
     src/component/HintFields.cpp
     src/component/RecursiveBrowseCollector.cpp
+    src/component/RendererQueue.cpp
     src/component/ServerListStore.cpp
 )
 
@@ -87,6 +89,7 @@ target_link_libraries(upnp_adapter PUBLIC upnp_core)
 # --- CLI -----------------------------------------------------------------------
 add_executable(upnp-browser-cli
     src/cli/main.cpp
+    src/cli/RendererCommands.cpp
 )
 
 target_link_libraries(upnp-browser-cli PRIVATE upnp_core)

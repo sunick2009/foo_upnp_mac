@@ -13,6 +13,7 @@
 | 2026-07-05 | playlist 封面（album_art_fallback）、自訂 layout 通過；修復無封面曲目 SIGSEGV | commit 5cb9a98 |
 | 2026-07-17 | 真實 server E2E：seek、resource 摘要、封面、連線失敗處理通過；發現 4 個追蹤問題（後均修復） | [紀錄](e2e_records/2026-07-17.md) |
 | 2026-07-18 | 三輪驗證：mock fixture 全套（載入中、略過、fault、上限、取消）、真實 server 完整遞迴掃描、MiniDLNA 元件級、clean-profile 首跑、五輪視窗回歸——issues #3–#12 全數收案 | [紀錄](e2e_records/2026-07-18.md) |
+| 2026-12-06 | Renderer 控制（#28）對 mock renderer：7.1–7.8 全部通過（7.6：SetNext 被拒一次後改為停止後推下一首）。修正控制列版面（改兩行、窄視窗與長錯誤訊息被撐出視窗） | PR #35 |
 
 **前置：** component 已安裝（`~/Library/foobar2000-v2/user-components/
 foo_dms_browser.component`，或經 Components → Install…，兩者擇一）
@@ -136,6 +137,47 @@ Mock server 測試用 fixture（2026-07-17 擴充）：
       封面通過；`%artist%` 顯示 album artist 為 MiniDLNA quirk
       （詳見 docs/10）。#6 以此證據收案；喇叭實際出聲未以工具獨立
       記錄（自動化無法監聽音訊）。
+
+## 7. Renderer 控制與 Play To（ADR-018，issue #28）
+
+尚未真機驗收。先用 repo 內建的兩個 mock，不需要真實 Renderer：
+
+```bash
+python3 tools/mock_upnp_server.py 8200 &
+python3 tools/mock_upnp_renderer.py --port 18400 --track-seconds 8 &
+# Renderer URL: http://127.0.0.1:18400/description.xml
+# 觀察模擬狀態：curl -s http://127.0.0.1:18400/state
+```
+
+- [ ] 7.1 browser 底部出現 Renderer 控制列；未選擇時傳輸按鈕停用，
+      提示「選擇 Renderer 後…」。
+- [ ] 7.2 Renderer 選單 →「手動輸入 Renderer URL…」輸入上方 URL →
+      選單項目改為「Mock UPnP Renderer」，音量顯示 50，下方狀態約 1 秒後
+      變成「無曲目」（連線瞬間顯示「已連線：…」）；重開
+      foobar2000 後仍選著它。
+- [ ] 7.3 輸入 MediaServer 的 URL（例如 mock server 的 rootDesc.xml）→
+      顯示「不是 Renderer（或對方未啟用 Renderer）」，不當機。
+- [ ] 7.4 曲目右鍵 →「在「Mock UPnP Renderer」上播放」（Mixed Fixtures 內）
+      → 狀態列顯示「在「…」上播放 N 首」；控制列約 1 秒內顯示
+      「播放中：<標題>（佇列 x/N）」與進度。
+- [ ] 7.5 自動接續：讓曲目播完，控制列換到下一首，`/state` 的 Events
+      在接續處沒有 TRANSITIONING（SetNext 無縫接續）。
+- [ ] 7.6 無 SetNext 的 Renderer：mock 加 `--reject SetNextAVTransportURI`
+      重啟並重新選擇 → 仍會在曲目結束後自動播放下一首；fb2k console 出現
+      一次「預排下一首 failed」屬預期。
+- [ ] 7.7 暫停 / 播放 / 停止 / 上一首（播放超過 3 秒時回到曲首）/ 下一首 /
+      拖動進度條 seek / 音量滑桿，`/state` 反映對應變化；停止後不會自動
+      接下一首。
+- [ ] 7.8 Container 右鍵「在…上播放」（含從未展開的 container）→ 播放其
+      直接子項曲目。
+- [ ] 7.9 Renderer 選單 →「搜尋網路上的 Renderer」：區網有 Renderer 時加入
+      選單；沒有時顯示「沒有找到 Renderer…」。macOS 首次可能跳出
+      foobar2000 的「本機網路」權限詢問，需允許。（mock 不回應 multicast，
+      此項需真實 Renderer。）
+- [ ] 7.10 對 Windows foo_upnp（啟用 Renderer 後）重複 7.4–7.7，結果記入
+      docs/10。
+- [ ] 7.11 Renderer 被其他人接手（例如在 Windows 端直接播放本機清單）→
+      佇列停止驅動，控制列仍可控制對方正在播放的內容。
 
 ## 已知限制
 

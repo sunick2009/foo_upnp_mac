@@ -4,6 +4,8 @@
 #include <sstream>
 #include <string>
 
+#include "CliJson.hpp"
+#include "RendererCommands.hpp"
 #include "http/HttpClient.hpp"
 #include "upnp/ContentDirectoryClient.hpp"
 #include "upnp/ResourceSelector.hpp"
@@ -20,12 +22,14 @@ struct CliOptions {
 
 void printUsage() {
     std::cout <<
-        "upnp-browser-cli - browse a UPnP/DLNA MediaServer (Phase 0 PoC)\n"
+        "upnp-browser-cli - browse UPnP/DLNA MediaServers and control MediaRenderers\n"
         "\n"
         "Usage:\n"
         "  upnp-browser-cli browse --server <rootDesc.xml URL> [options]\n"
+        "  upnp-browser-cli discover [options]          (run 'discover --help')\n"
+        "  upnp-browser-cli renderer <command> [options] (run 'renderer --help')\n"
         "\n"
-        "Options:\n"
+        "browse options:\n"
         "  --server <url>           rootDesc.xml URL (required)\n"
         "  --object-id <id>         ObjectID to browse (default: 0)\n"
         "  --browse-flag <flag>     BrowseDirectChildren | BrowseMetadata\n"
@@ -98,31 +102,7 @@ std::optional<CliOptions> parseArgs(int argc, char** argv) {
 
 // --- JSON output -------------------------------------------------------------
 
-std::string jsonEscape(const std::string& s) {
-    std::ostringstream out;
-    for (unsigned char c : s) {
-        switch (c) {
-            case '"': out << "\\\""; break;
-            case '\\': out << "\\\\"; break;
-            case '\b': out << "\\b"; break;
-            case '\f': out << "\\f"; break;
-            case '\n': out << "\\n"; break;
-            case '\r': out << "\\r"; break;
-            case '\t': out << "\\t"; break;
-            default:
-                if (c < 0x20) {
-                    char buf[8];
-                    std::snprintf(buf, sizeof(buf), "\\u%04x", c);
-                    out << buf;
-                } else {
-                    out << c;
-                }
-        }
-    }
-    return out.str();
-}
-
-std::string jsonString(const std::string& s) { return "\"" + jsonEscape(s) + "\""; }
+using cli::jsonString;
 
 void printResourceJson(std::ostream& out, const upnp::UpnpResource& res,
                        const std::string& indent) {
@@ -266,6 +246,8 @@ void printTable(const upnp::BrowseResponse& response) {
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::string(argv[1]) == "discover") return cli::runDiscover(argc, argv);
+    if (argc >= 2 && std::string(argv[1]) == "renderer") return cli::runRenderer(argc, argv);
     if (argc < 2 || std::string(argv[1]) != "browse") {
         printUsage();
         return argc < 2 ? 0 : 2;
