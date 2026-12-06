@@ -162,7 +162,7 @@ NSImage* symbol(NSString* name, NSString* description) {
     _positionSlider = [NSSlider sliderWithValue:0 minValue:0 maxValue:1 target:self
                                          action:@selector(onSeek:)];
     _positionSlider.continuous = NO;
-    [_positionSlider.widthAnchor constraintGreaterThanOrEqualToConstant:80].active = YES;
+    [_positionSlider.widthAnchor constraintGreaterThanOrEqualToConstant:120].active = YES;
     // The position slider takes the spare width; the popup shrinks first.
     [_positionSlider setContentHuggingPriority:NSLayoutPriorityDefaultLow - 1
                                 forOrientation:NSLayoutConstraintOrientationHorizontal];
@@ -175,7 +175,7 @@ NSImage* symbol(NSString* name, NSString* description) {
                                        action:@selector(onVolume:)];
     _volumeSlider.continuous = NO;
     _volumeSlider.toolTip = @"音量";
-    [_volumeSlider.widthAnchor constraintEqualToConstant:80].active = YES;
+    [_volumeSlider.widthAnchor constraintEqualToConstant:120].active = YES;
 
     _infoLabel = [NSTextField labelWithString:@""];
     _infoLabel.font = [NSFont systemFontOfSize:[NSFont smallSystemFontSize]];
@@ -184,20 +184,33 @@ NSImage* symbol(NSString* name, NSString* description) {
     [_infoLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
                                          forOrientation:NSLayoutConstraintOrientationHorizontal];
 
+    // Row 1: which renderer and its volume. Row 2: transport and position.
+    // One row was too cramped at the default window width.
     NSTextField* label = [NSTextField labelWithString:@"Renderer："];
-    NSStackView* controls = [NSStackView stackViewWithViews:@[
-        label, _rendererPopup, _previousButton, _playPauseButton, _stopButton, _nextButton,
-        _positionSlider, _timeLabel, [NSImageView imageViewWithImage:symbol(@"speaker.wave.2", @"音量")],
-        _volumeSlider
-    ]];
-    controls.orientation = NSUserInterfaceLayoutOrientationHorizontal;
-    controls.spacing = 6;
+    [_rendererPopup.widthAnchor constraintGreaterThanOrEqualToConstant:160].active = YES;
+    [_rendererPopup setContentHuggingPriority:NSLayoutPriorityDefaultLow - 1
+                               forOrientation:NSLayoutConstraintOrientationHorizontal];
+    NSImageView* speaker = [NSImageView imageViewWithImage:symbol(@"speaker.wave.2", @"音量")];
+    NSStackView* rendererRow =
+        [NSStackView stackViewWithViews:@[ label, _rendererPopup, speaker, _volumeSlider ]];
+    rendererRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    rendererRow.spacing = 6;
+    [rendererRow setCustomSpacing:16 afterView:_rendererPopup];
 
-    NSStackView* stack = [NSStackView stackViewWithViews:@[ controls, _infoLabel ]];
+    NSStackView* transportRow = [NSStackView stackViewWithViews:@[
+        _previousButton, _playPauseButton, _stopButton, _nextButton, _positionSlider, _timeLabel
+    ]];
+    transportRow.orientation = NSUserInterfaceLayoutOrientationHorizontal;
+    transportRow.spacing = 8;
+    [transportRow setCustomSpacing:16 afterView:_nextButton];
+
+    NSStackView* stack =
+        [NSStackView stackViewWithViews:@[ rendererRow, transportRow, _infoLabel ]];
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeLeading;
-    stack.spacing = 2;
-    [controls.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
+    stack.spacing = 6;
+    [rendererRow.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
+    [transportRow.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
     [_infoLabel.widthAnchor constraintLessThanOrEqualToAnchor:stack.widthAnchor].active = YES;
     self.view = stack;
 
