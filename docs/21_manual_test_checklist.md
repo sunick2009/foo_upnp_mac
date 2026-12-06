@@ -13,7 +13,7 @@
 | 2026-07-05 | playlist 封面（album_art_fallback）、自訂 layout 通過；修復無封面曲目 SIGSEGV | commit 5cb9a98 |
 | 2026-07-17 | 真實 server E2E：seek、resource 摘要、封面、連線失敗處理通過；發現 4 個追蹤問題（後均修復） | [紀錄](e2e_records/2026-07-17.md) |
 | 2026-07-18 | 三輪驗證：mock fixture 全套（載入中、略過、fault、上限、取消）、真實 server 完整遞迴掃描、MiniDLNA 元件級、clean-profile 首跑、五輪視窗回歸——issues #3–#12 全數收案 | [紀錄](e2e_records/2026-07-18.md) |
-| 2026-12-06 | Renderer 控制（#28）對 mock renderer：7.1–7.5、7.7、7.8 通過；7.6 未做（螢幕鎖定）。修正控制列版面（改兩行、窄視窗與長錯誤訊息被撐出視窗） | PR #35 |
+| 2026-12-06 | Renderer 控制（#28）對 mock renderer：7.1–7.8 全部通過（7.6：SetNext 被拒一次後改為停止後推下一首）。修正控制列版面（改兩行、窄視窗與長錯誤訊息被撐出視窗） | PR #35 |
 
 **前置：** component 已安裝（`~/Library/foobar2000-v2/user-components/
 foo_dms_browser.component`，或經 Components → Install…，兩者擇一）
