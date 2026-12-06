@@ -181,7 +181,7 @@ NSImage* symbol(NSString* name, NSString* description) {
     _infoLabel.font = [NSFont systemFontOfSize:[NSFont smallSystemFontSize]];
     _infoLabel.textColor = [NSColor secondaryLabelColor];
     _infoLabel.lineBreakMode = NSLineBreakByTruncatingTail;
-    [_infoLabel setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
+    [_infoLabel setContentCompressionResistancePriority:1
                                          forOrientation:NSLayoutConstraintOrientationHorizontal];
 
     // Row 1: which renderer and its volume. Row 2: transport and position.
@@ -212,6 +212,13 @@ NSImage* symbol(NSString* name, NSString* description) {
     [rendererRow.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
     [transportRow.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
     [_infoLabel.widthAnchor constraintLessThanOrEqualToAnchor:stack.widthAnchor].active = YES;
+    // NSStackView resists clipping at required priority by default, so a
+    // long error message widened the whole bar past the window instead
+    // of truncating.
+    for (NSStackView* view in @[ stack, rendererRow, transportRow ]) {
+        [view setClippingResistancePriority:NSLayoutPriorityDefaultLow
+                             forOrientation:NSLayoutConstraintOrientationHorizontal];
+    }
     self.view = stack;
 
     [self reloadRendererPopupSelectingUrl:dms::loadSelectedRendererUrl()];
@@ -331,6 +338,7 @@ NSImage* symbol(NSString* name, NSString* description) {
     [self showState:nil position:nil];
     _infoLabel.stringValue = url.empty() ? @"選擇 Renderer 後，可在曲目右鍵選「在 Renderer 上播放」"
                                          : @"連線中…";
+    _infoLabel.toolTip = nil;
     if (!_session) return;
 
     auto session = _session;
@@ -351,6 +359,7 @@ NSImage* symbol(NSString* name, NSString* description) {
             if (generation != _generation) return;
             if (error) {
                 _infoLabel.stringValue = error;
+                _infoLabel.toolTip = error; // full text when truncated
                 return;
             }
             _queue.setNextSupported(nextSupported);
