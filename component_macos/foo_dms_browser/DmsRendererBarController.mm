@@ -598,6 +598,16 @@ NSImage* symbol(NSString* name, NSString* description) {
         component::QueueEntry entry = _queue.entries()[command.index];
         [self run:^(dms::RendererSession& session) {
                 auto& avt = session.client().avTransport();
+                // Drop a track we prequeued earlier: otherwise, after a user
+                // Next or a new queue, the renderer may still advance to it
+                // when this entry ends (Codex review on #35). Best effort,
+                // since some renderers reject an empty NextURI.
+                if (session.nextSupported()) {
+                    try {
+                        avt.setNextAVTransportUri("", "");
+                    } catch (const upnp::UpnpException&) {
+                    }
+                }
                 avt.setAVTransportUri(entry.uri, entry.metadata);
                 avt.play();
             }

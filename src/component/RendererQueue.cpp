@@ -75,7 +75,10 @@ QueueCommand RendererQueue::onPoll(const RendererSnapshot& snapshot) {
             // The renderer advanced on its own (SetNext / gapless).
             ++current_;
             uriEchoed_ = true;
-            sawPlaying_ = isPlayingLike(snapshot.state);
+            // The renderer only reaches the prequeued URI by playing it,
+            // even if it already stopped between two polls (a short track):
+            // count it as played so the stopped branch pushes the next one.
+            sawPlaying_ = true;
             nextQueued_ = false;
         } else if (isPlayingLike(snapshot.state)) {
             // Playing something we did not push: hand control back.
