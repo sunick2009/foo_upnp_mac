@@ -17,6 +17,11 @@
 // Display name of the selected renderer, or nil when none is selected.
 @property(nonatomic, readonly, copy) NSString* rendererName;
 
+// Changes whenever the selected renderer changes. Capture it before an
+// asynchronous step and compare afterwards, so playback does not go to
+// a renderer the user picked in the meantime.
+@property(nonatomic, readonly) NSInteger rendererGeneration;
+
 // Replaces the renderer queue with the playable items among `objects`
 // and starts playing `startIndex` (an index into `objects`). The
 // completion text (added / skipped / error) is passed to `report` on

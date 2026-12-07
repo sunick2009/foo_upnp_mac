@@ -56,6 +56,15 @@ QueueCommand RendererQueue::onPoll(const RendererSnapshot& snapshot) {
     if (!active_) return QueueCommand::none();
 
     const bool hasNext = current_ + 1 < entries_.size();
+    if (!ignoreUris_ && snapshot.trackUri.empty() &&
+        snapshot.state == upnp::TransportState::Playing) {
+        // Playing without reporting a URI: advances cannot be seen, so
+        // use the same state-only fallback as for rewritten URIs (Codex
+        // review on #35).
+        ignoreUris_ = true;
+        nextSupported_ = false;
+        nextQueued_ = false;
+    }
     const std::string& uri = ignoreUris_ ? std::string() : snapshot.trackUri;
 
     if (!uri.empty() && uri == entries_[current_].uri) uriEchoed_ = true;
