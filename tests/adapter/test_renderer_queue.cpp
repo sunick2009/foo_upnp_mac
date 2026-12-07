@@ -176,3 +176,14 @@ TEST_CASE("a prequeued track that ends between polls still advances",
     CHECK(queue.onPoll(snap(TransportState::Stopped, "http://s/2")) == QueueCommand::play(2));
     CHECK(queue.currentIndex() == 2u);
 }
+
+TEST_CASE("a renderer that reports no URI advances by stop-and-push",
+          "[adapter][queue][renderer]") {
+    // Codex review on #35: empty TrackURI kept prequeueing and replayed B.
+    RendererQueue queue;
+    queue.replace(threeTracks());
+    CHECK(queue.onPoll(snap(TransportState::Playing, "")) == QueueCommand::none());
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "")) == QueueCommand::play(1));
+    CHECK(queue.onPoll(snap(TransportState::Playing, "")) == QueueCommand::none());
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "")) == QueueCommand::play(2));
+}

@@ -750,6 +750,9 @@ struct AddJob {
     const NSInteger generation = _generation;
     const std::string objectId = node.objectId.UTF8String ?: "0";
     NSString* sourceTitle = [node.title copy] ?: @"";
+    // The menu named the renderer selected now; do not start on another
+    // one picked while the children load (Codex review on #35).
+    const NSInteger rendererGeneration = _rendererBar.rendererGeneration;
     _statusLabel.stringValue =
         [NSString stringWithFormat:@"正在取得「%@」的曲目…", sourceTitle];
     dispatch_async(workerQueue(), ^{
@@ -764,6 +767,10 @@ struct AddJob {
             if (generation != _generation) return;
             if (errorText != nil) {
                 _statusLabel.stringValue = errorText;
+                return;
+            }
+            if (rendererGeneration != _rendererBar.rendererGeneration) {
+                _statusLabel.stringValue = @"Renderer 已切換，已取消播放";
                 return;
             }
             [_rendererBar playObjects:std::move(page.objects) startIndex:0 report:report];

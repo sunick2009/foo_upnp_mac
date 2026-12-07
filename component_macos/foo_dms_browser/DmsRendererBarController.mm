@@ -120,6 +120,10 @@ NSImage* symbol(NSString* name, NSString* description) {
     std::optional<double> _lastRelTime;
 }
 
+- (NSInteger)rendererGeneration {
+    return _generation;
+}
+
 - (NSString*)rendererName {
     if (!_session) return nil;
     // Match by URL, not popup index: the popup has a placeholder item
