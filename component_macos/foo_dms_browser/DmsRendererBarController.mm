@@ -115,6 +115,7 @@ NSImage* symbol(NSString* name, NSString* description) {
     int _pollCount;
     NSInteger _generation;        // bumped on renderer switch
     NSInteger _commandGeneration; // bumped per command; older polls are stale
+    NSInteger _playToGeneration;  // bumped by Stop and each Play To
     BOOL _discovering;
     upnp::TransportState _lastState;
     std::optional<double> _lastRelTime;
@@ -665,6 +666,9 @@ NSImage* symbol(NSString* name, NSString* description) {
     }
     auto session = _session;
     const NSInteger generation = _generation;
+    // A later Stop or Play To cancels this one while it is being prepared
+    // (Codex review on #35).
+    const NSInteger playToGeneration = ++_playToGeneration;
     NSString* name = self.rendererName;
     dispatch_async(rendererQueue(), ^{
         // Map startIndex (into objects) to the matching entry index: the
@@ -683,7 +687,7 @@ NSImage* symbol(NSString* name, NSString* description) {
             error = describeRendererError();
         }
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (generation != _generation) return;
+            if (generation != _generation || playToGeneration != _playToGeneration) return;
             if (error) {
                 report(error);
                 return;
@@ -728,6 +732,7 @@ NSImage* symbol(NSString* name, NSString* description) {
 }
 
 - (void)onStop:(id)sender {
+    ++_playToGeneration; // a pending Play To must not start after this Stop
     _queue.userStopped();
     [self run:^(dms::RendererSession& s) { s.client().avTransport().stop(); }
           label:@"停止"
