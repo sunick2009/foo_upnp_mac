@@ -165,3 +165,14 @@ TEST_CASE("adjacent entries with the same URI advance by stop-and-push",
     CHECK(queue.onPoll(snap(TransportState::Playing, "http://s/b")) == QueueCommand::none());
     CHECK(queue.currentIndex() == 2u);
 }
+
+TEST_CASE("a prequeued track that ends between polls still advances",
+          "[adapter][queue][renderer]") {
+    // Codex review on #35: B shorter than the poll interval stalled the queue.
+    RendererQueue queue;
+    queue.replace(threeTracks());
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://s/1")) == QueueCommand::setNext(1));
+    // Next poll: the renderer already played B and stopped on it.
+    CHECK(queue.onPoll(snap(TransportState::Stopped, "http://s/2")) == QueueCommand::play(2));
+    CHECK(queue.currentIndex() == 2u);
+}
