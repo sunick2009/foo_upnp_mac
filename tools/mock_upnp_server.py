@@ -24,6 +24,8 @@ Browse with canned DIDL-Lite. Object tree:
                    to press 取消加入 mid-scan.
 
 Browse of any other ObjectID returns UPnP error 701 (No such object).
+BrowseMetadata returns the single entry for items and containers listed
+directly under root, music, mixed and slow (701 otherwise).
 StartingIndex/RequestedCount are honored (RequestedCount=0 → all).
 Album art is served at /art/cover.png. /media/*.wav serves 4s of a
 quiet 440 Hz tone (44100/16/stereo, RIFF INFO tagged) so mixed/slow
@@ -294,6 +296,16 @@ class MockUpnpHandler(BaseHTTPRequestHandler):
                 BIGTREE_DELAY_SECONDS
         return None  # includes "broken" and any bogus id
 
+    def _metadata_for(self, object_id, host):
+        """BrowseMetadata: the DIDL entry for object_id (items in the
+        small fixed containers only), or None for a 701 fault."""
+        for parent in ("0", "music", "mixed", "slow"):
+            lookup = self._entries_for(parent, host)
+            for entry in (lookup[0] if lookup else []):
+                if f' id="{object_id}"' in entry:
+                    return entry
+        return None
+
     def do_POST(self):
         if self.path != "/ctl/ContentDir":
             self._send(404, "<html><body>Not Found</body></html>", "text/html")
@@ -303,6 +315,16 @@ class MockUpnpHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(length).decode("utf-8")
         object_id = soap_param(body, "ObjectID")
         host = self.headers.get("Host", "127.0.0.1")
+
+        if soap_param(body, "BrowseFlag") == "BrowseMetadata":
+            entry = self._metadata_for(object_id, host)
+            if entry is None:
+                self._send(500, SOAP_FAULT_701)
+                return
+            didl = DIDL_WRAPPER.format(entries=entry)
+            self._send(200, BROWSE_RESPONSE.format(
+                result=sax.escape(didl), returned=1, total=1))
+            return
 
         lookup = self._entries_for(object_id, host)
         if lookup is None:

@@ -7,7 +7,9 @@ SOAP actions and simulates a transport state machine with a virtual
 playback clock. It plays no audio and never fetches the pushed URI.
 
 Isolation: it binds 127.0.0.1 only and sends no SSDP, so no other
-device on the network can see it.
+device on the network can see it. With --ssdp-port it also answers
+M-SEARCH requests sent *unicast* to 127.0.0.1:<port> (no multicast
+group is joined), so discovery code can be tested on loopback.
 
 Endpoints:
     GET  /description.xml        device description (MediaRenderer:1)
@@ -608,6 +610,36 @@ def make_handler(renderer, rejected):
     return Handler
 
 
+def ssdp_responder(ssdp_port, http_port):
+    """Answers M-SEARCH datagrams sent to 127.0.0.1:ssdp_port whose ST
+    matches this device (ssdp:all, upnp:rootdevice, MediaRenderer:1, the
+    UDN or one of the service types)."""
+    import socket
+    udn = "uuid:00000000-mock-0000-0000-00000000rend"
+    targets = ["upnp:rootdevice", udn,
+               "urn:schemas-upnp-org:device:MediaRenderer:1"] + \
+        [stype for stype, _, _ in SERVICES.values()]
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("127.0.0.1", ssdp_port))
+    while True:
+        data, peer = sock.recvfrom(4096)
+        text = data.decode("utf-8", "replace")
+        if not text.startswith("M-SEARCH"):
+            continue
+        st = ""
+        for line in text.split("\r\n"):
+            if line.lower().startswith("st:"):
+                st = line[3:].strip()
+        answer = targets if st == "ssdp:all" else [st] if st in targets else []
+        for target in answer:
+            usn = udn if target == udn else f"{udn}::{target}"
+            reply = ("HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nEXT:\r\n"
+                     f"LOCATION: http://127.0.0.1:{http_port}/description.xml\r\n"
+                     "SERVER: mock_upnp_renderer.py UPnP/1.0\r\n"
+                     f"ST: {target}\r\nUSN: {usn}\r\n\r\n")
+            sock.sendto(reply.encode("utf-8"), peer)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--port", type=int, default=18400)
@@ -619,6 +651,8 @@ def main():
                         metavar="ACTION", help="fault 401 for this action")
     parser.add_argument("--require-metadata", action="store_true")
     parser.add_argument("--sink", default=DEFAULT_SINK)
+    parser.add_argument("--ssdp-port", type=int, default=0,
+                        help="answer unicast M-SEARCH on 127.0.0.1:PORT")
     opts = parser.parse_args()
 
     renderer = Renderer(opts)
@@ -629,6 +663,9 @@ def main():
             time.sleep(0.05)
 
     threading.Thread(target=ticker, daemon=True).start()
+    if opts.ssdp_port:
+        threading.Thread(target=ssdp_responder, args=(opts.ssdp_port, opts.port),
+                         daemon=True).start()
     server = ThreadingHTTPServer(("127.0.0.1", opts.port),
                                  make_handler(renderer, set(opts.reject)))
     print(f"[mock-renderer] serving on http://127.0.0.1:{opts.port}/description.xml",
