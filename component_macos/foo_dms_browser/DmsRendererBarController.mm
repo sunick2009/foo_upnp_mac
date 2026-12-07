@@ -235,8 +235,24 @@ NSImage* symbol(NSString* name, NSString* description) {
 
 - (void)viewDidDisappear {
     [super viewDidDisappear];
+    // An active queue is driven only by these polls: keep them running
+    // while the browser is closed or hidden, or playback would stop after
+    // the current (or prequeued) track (Codex review on #35). The timer
+    // stops itself once the queue ends; see pollTick.
+    if (!_queue.active()) [self stopPolling];
+}
+
+- (void)stopPolling {
     [_pollTimer invalidate];
     _pollTimer = nil;
+}
+
+- (void)pollTick {
+    if (self.view.window == nil && !_queue.active()) {
+        [self stopPolling];
+        return;
+    }
+    [self pollNow];
 }
 
 #pragma mark - Renderer selection
@@ -449,8 +465,12 @@ NSImage* symbol(NSString* name, NSString* description) {
     _pollTimer = [NSTimer scheduledTimerWithTimeInterval:kPollInterval
                                                  repeats:YES
                                                    block:^(NSTimer* timer) {
-                                                       (void)timer;
-                                                       [weakSelf pollNow];
+                                                       DmsRendererBarController* bar = weakSelf;
+                                                       if (bar == nil) {
+                                                           [timer invalidate];
+                                                           return;
+                                                       }
+                                                       [bar pollTick];
                                                    }];
 }
 
