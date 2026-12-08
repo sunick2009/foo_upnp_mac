@@ -83,3 +83,22 @@ SSDP discovery 排在 M6。
 - foo_upnp Renderer 的行為在 #27 真機驗證前都是未知；若發現它缺少
   關鍵 action（例如 Seek 或 SetNextAVTransportURI），以 quirk 與
   fallback 處理，不回頭修改本 ADR 的方向。
+
+## Revision: component UI 實作細節（2026-12-05，issue #28）
+
+- 控制列是 `DmsRendererBarController`（child view controller），renderer
+  呼叫走自己的 serial queue，不排在 browse worker queue 之後（ADR-017
+  的延伸）。HTTP timeout 5s／連線 3s，讓輪詢與按鈕在 Renderer 消失時
+  快速失敗。
+- 佇列邏輯是純 C++ 狀態機 `component::RendererQueue`（可單元測試）。
+  輪詢結果若早於最近一次指令發出就丟棄，避免把「指令生效前」的狀態
+  誤判為接手或曲目結束。
+- 對 URI 的假設：Renderer 若從未原樣回報我們推送的 URI（例如改寫成
+  自己的 proxy URL），佇列改為只看狀態、停用 SetNext、以「停止後推下一首」
+  接續；曾回報過我們的 URI 之後才把陌生 URI 視為他人接手。foo_upnp 的
+  實際行為待 #27 真機驗證。
+- 「在 Renderer 上播放」對單一曲目會把同一 container 內、該曲目起的同層
+  曲目一起排入佇列；對 container 排入直接子項曲目。
+- 已選過的 Renderer（探索或手動輸入）與最後選擇的 Renderer 存在兩個
+  fb2k cfg_var，格式同 server 清單（ADR-015）。
+
