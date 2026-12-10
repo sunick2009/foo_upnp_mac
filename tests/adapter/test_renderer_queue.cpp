@@ -2,6 +2,7 @@
 
 #include "component/RendererQueue.hpp"
 
+using component::HaltWatch;
 using component::QueueCommand;
 using component::QueueEntry;
 using component::RendererQueue;
@@ -186,4 +187,96 @@ TEST_CASE("a renderer that reports no URI advances by stop-and-push",
     CHECK(queue.onPoll(snap(TransportState::Stopped, "")) == QueueCommand::play(1));
     CHECK(queue.onPoll(snap(TransportState::Playing, "")) == QueueCommand::none());
     CHECK(queue.onPoll(snap(TransportState::Stopped, "")) == QueueCommand::play(2));
+}
+
+TEST_CASE("a stale URI while TRANSITIONING is not mistaken for a rewriting renderer",
+          "[adapter][queue][renderer]") {
+    // foo_upnp 0.99.49 (docs/10): after SetAVTransportURI + Play it reports
+    // TRANSITIONING with the previous track's URI for one poll.
+    RendererQueue queue;
+    queue.onPoll(snap(TransportState::Stopped, "http://127.0.0.1/fail"));
+    queue.replace(threeTracks());
+    CHECK(queue.onPoll(snap(TransportState::Transitioning, "http://127.0.0.1/fail")) ==
+          QueueCommand::none());
+    CHECK_FALSE(queue.ignoresUris());
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://s/1")) == QueueCommand::setNext(1));
+    CHECK(queue.active());
+    CHECK(queue.nextSupported());
+}
+
+TEST_CASE("a renderer that keeps playing its own track rejects the entry",
+          "[adapter][queue][renderer]") {
+    // foo_upnp answers SetAVTransportURI + Play with OK while it plays its
+    // local playlist, then carries on with the local track.
+    RendererQueue queue;
+    queue.onPoll(snap(TransportState::Playing, "http://127.0.0.1/fail"));
+    queue.replace(threeTracks());
+    for (int i = 0; i < RendererQueue::kRejectPolls - 1; ++i) {
+        CHECK(queue.onPoll(snap(TransportState::Playing, "http://127.0.0.1/fail")) ==
+              QueueCommand::none());
+        CHECK(queue.active());
+    }
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://127.0.0.1/fail")) ==
+          QueueCommand::none());
+    CHECK_FALSE(queue.active());
+    CHECK(queue.rejected());
+    CHECK_FALSE(queue.ignoresUris());
+
+    // A later Play To starts clean.
+    queue.onPoll(snap(TransportState::Stopped, "http://127.0.0.1/fail"));
+    queue.replace(threeTracks());
+    CHECK_FALSE(queue.rejected());
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://s/1")) == QueueCommand::setNext(1));
+}
+
+TEST_CASE("a renderer that switches late from its old track is not rejected",
+          "[adapter][queue][renderer]") {
+    RendererQueue queue;
+    queue.onPoll(snap(TransportState::Playing, "http://other/old"));
+    queue.replace(threeTracks());
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://other/old")) ==
+          QueueCommand::none());
+    CHECK(queue.onPoll(snap(TransportState::Playing, "http://s/1")) == QueueCommand::setNext(1));
+    CHECK(queue.active());
+    CHECK_FALSE(queue.rejected());
+}
+
+TEST_CASE("the old track coming back after ours played is a takeover, not a rejection",
+          "[adapter][queue][renderer]") {
+    RendererQueue queue;
+    queue.onPoll(snap(TransportState::Stopped, "http://127.0.0.1/fail"));
+    queue.replace(threeTracks());
+    queue.onPoll(snap(TransportState::Playing, "http://s/1"));
+    queue.onPoll(snap(TransportState::Playing, "http://127.0.0.1/fail"));
+    CHECK_FALSE(queue.active());
+    CHECK_FALSE(queue.rejected());
+}
+
+TEST_CASE("HaltWatch reports a Pause the renderer ignored", "[adapter][queue][renderer]") {
+    HaltWatch watch;
+    CHECK(watch.onPoll(TransportState::Playing) == HaltWatch::Kind::None); // nothing pending
+
+    watch.expect(HaltWatch::Kind::Pause);
+    for (int i = 0; i < HaltWatch::kPolls - 1; ++i) {
+        CHECK(watch.onPoll(TransportState::Playing) == HaltWatch::Kind::None);
+    }
+    CHECK(watch.onPoll(TransportState::Playing) == HaltWatch::Kind::Pause);
+    CHECK(watch.onPoll(TransportState::Playing) == HaltWatch::Kind::None); // reported once
+}
+
+TEST_CASE("HaltWatch stays quiet when the renderer obeys or is slow",
+          "[adapter][queue][renderer]") {
+    HaltWatch watch;
+    watch.expect(HaltWatch::Kind::Stop);
+    CHECK(watch.onPoll(TransportState::Playing) == HaltWatch::Kind::None);
+    CHECK(watch.onPoll(TransportState::Stopped) == HaltWatch::Kind::None);
+    CHECK(watch.onPoll(TransportState::Playing) == HaltWatch::Kind::None);
+    CHECK(watch.onPoll(TransportState::Playing) == HaltWatch::Kind::None);
+    CHECK(watch.onPoll(TransportState::Playing) == HaltWatch::Kind::None);
+
+    watch.expect(HaltWatch::Kind::Pause);
+    watch.cancel();
+    for (int i = 0; i < HaltWatch::kPolls; ++i) {
+        CHECK(watch.onPoll(TransportState::Playing) == HaltWatch::Kind::None);
+    }
 }

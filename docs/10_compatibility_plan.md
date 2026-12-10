@@ -154,7 +154,8 @@ RenderingControl 仍回應），之後自行恢復。來源改為另一台機器
   先在對方停止。
 - Pause／Stop 不可靠：送出後要用輪詢結果確認，沒有生效就要告知使用者。
 - 自動接續不能依賴 SetNext，要用「停止後推下一首」（ADR-018 §6 已涵蓋）。
-- 控制列的「上一首／下一首」在沒有佇列時不應送 AVTransport Next／Previous。
+- 沒有佇列時，控制列的「上一首／下一首」會送 AVTransport Next／Previous，
+  在 foo_upnp 上等於遙控對方的本機播放清單。
 
 ### foo_upnp quirks（相容性差異）
 

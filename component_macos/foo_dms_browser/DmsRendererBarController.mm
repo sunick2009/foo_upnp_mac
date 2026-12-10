@@ -110,6 +110,8 @@ NSImage* symbol(NSString* name, NSString* description) {
     std::vector<component::ServerEntry> _renderers; // popup order
     std::shared_ptr<dms::RendererSession> _session;
     component::RendererQueue _queue;
+    component::HaltWatch _haltWatch;
+    NSString* _notice; // shown after the state until the next command
     NSTimer* _pollTimer;
     BOOL _pollInFlight;
     int _pollCount;
@@ -352,6 +354,8 @@ NSImage* symbol(NSString* name, NSString* description) {
     ++_generation;
     ++_commandGeneration;
     _queue.clear();
+    _haltWatch.cancel();
+    _notice = nil;
     _lastState = upnp::TransportState::Unknown;
     _lastRelTime.reset();
     _session = url.empty() ? nullptr : std::make_shared<dms::RendererSession>(url);
@@ -524,9 +528,37 @@ NSImage* symbol(NSString* name, NSString* description) {
     [self showState:&result.transport position:&result.position];
     if (result.volume) _volumeSlider.integerValue = (NSInteger)*result.volume;
 
+    const bool wasActive = _queue.active();
     component::QueueCommand command =
         _queue.onPoll({result.transport.state, result.position.trackUri});
+    if (wasActive && !_queue.active() && _queue.rejected()) {
+        [self showNotice:@"Renderer 正在播放自己的曲目，沒有接受這次播放。請先在對方停止播放"];
+    }
+    switch (_haltWatch.onPoll(result.transport.state)) {
+        case component::HaltWatch::Kind::Pause:
+            [self showNotice:@"Renderer 回應成功但沒有暫停"];
+            break;
+        case component::HaltWatch::Kind::Stop:
+            [self showNotice:@"Renderer 回應成功但沒有停止"];
+            break;
+        case component::HaltWatch::Kind::None:
+            break;
+    }
     [self execute:command];
+}
+
+// A remark about the renderer's behaviour, kept in the info line (and its
+// tooltip, since the line truncates) until the next command.
+- (void)showNotice:(NSString*)notice {
+    _notice = notice;
+    FB2K_console_formatter() << "DMS Browser: " << notice.UTF8String;
+    [self applyNotice];
+}
+
+- (void)applyNotice {
+    if (_notice.length == 0) return;
+    _infoLabel.stringValue = [NSString stringWithFormat:@"%@｜%@", _notice, _infoLabel.stringValue];
+    _infoLabel.toolTip = _infoLabel.stringValue;
 }
 
 - (void)showState:(const upnp::TransportInfo*)transport
@@ -569,6 +601,8 @@ NSImage* symbol(NSString* name, NSString* description) {
     _infoLabel.stringValue = title.length > 0
         ? [NSString stringWithFormat:@"%@：%@%@", state, title, queueInfo]
         : state;
+    _infoLabel.toolTip = nil;
+    [self applyNotice];
 }
 
 - (void)updateControlsEnabled {
@@ -590,6 +624,8 @@ NSImage* symbol(NSString* name, NSString* description) {
     onFault:(void (^)(BOOL unsupported))onFault {
     if (!_session) return;
     ++_commandGeneration;
+    _notice = nil;
+    _haltWatch.cancel();
     auto session = _session;
     const NSInteger generation = _generation;
     dispatch_async(rendererQueue(), ^{
@@ -723,6 +759,7 @@ NSImage* symbol(NSString* name, NSString* description) {
         [self run:^(dms::RendererSession& s) { s.client().avTransport().pause(); }
               label:@"暫停"
             onFault:nil];
+        _haltWatch.expect(component::HaltWatch::Kind::Pause);
     } else {
         _queue.userResumed();
         [self run:^(dms::RendererSession& s) { s.client().avTransport().play(); }
@@ -737,6 +774,7 @@ NSImage* symbol(NSString* name, NSString* description) {
     [self run:^(dms::RendererSession& s) { s.client().avTransport().stop(); }
           label:@"停止"
         onFault:nil];
+    _haltWatch.expect(component::HaltWatch::Kind::Stop);
 }
 
 - (void)onNext:(id)sender {

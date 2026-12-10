@@ -60,6 +60,13 @@ struct QueueCommand {
 // mismatch is taken to mean it rewrites URIs (proxies, re-encodes); the
 // queue then ignores URIs, stops using SetNext (its advance could not be
 // recognized) and advances on stop only.
+// A foreign URI only counts while the renderer reports PLAYING: some
+// renderers still report the old URI while TRANSITIONING.
+// If the renderer keeps playing the URI it reported before our PlayEntry
+// for kRejectPolls polls, without the entry ever being seen playing, it
+// did not take the entry (foo_upnp does this while it plays or pauses
+// its own playlist, see docs/10): the queue goes inactive and rejected()
+// says why.
 class RendererQueue {
 public:
     // Replaces the queue and returns PlayEntry(start). Empty entries or an
@@ -83,6 +90,12 @@ public:
     bool nextSupported() const { return nextSupported_; }
     bool ignoresUris() const { return ignoreUris_; }
 
+    // True when the queue went inactive because the renderer kept playing
+    // what it played before instead of the entry we pushed.
+    bool rejected() const { return rejected_; }
+
+    static constexpr int kRejectPolls = 3;
+
     bool active() const { return active_; }
     const std::vector<QueueEntry>& entries() const { return entries_; }
     std::optional<size_t> currentIndex() const;
@@ -99,6 +112,44 @@ private:
     bool nextSupported_ = true;
     bool uriEchoed_ = false;    // renderer reported one of our URIs verbatim
     bool ignoreUris_ = false;   // renderer rewrites URIs; use state only
+    bool rejected_ = false;
+    int foreignPolls_ = 0;      // consecutive PLAYING polls still on previousUri_
+    std::string lastSeenUri_;   // last TrackURI any poll reported
+    std::string previousUri_;   // lastSeenUri_ when PlayEntry was issued
+};
+
+// Notices when a renderer answers Pause or Stop with success but keeps
+// playing (foo_upnp 0.99.49 does, see docs/10), so the UI can say so
+// instead of looking paused. Pure; main-thread owned.
+class HaltWatch {
+public:
+    enum class Kind { None, Pause, Stop };
+    static constexpr int kPolls = 3;
+
+    // A Pause or Stop was sent and the renderer answered without a fault.
+    void expect(Kind kind) {
+        pending_ = kind;
+        polls_ = 0;
+    }
+    void cancel() { pending_ = Kind::None; }
+
+    // Feed each poll after the command. Returns the command once, when
+    // the renderer was still PLAYING on kPolls consecutive polls.
+    Kind onPoll(upnp::TransportState state) {
+        if (pending_ == Kind::None) return Kind::None;
+        if (state != upnp::TransportState::Playing) {
+            pending_ = Kind::None;
+            return Kind::None;
+        }
+        if (++polls_ < kPolls) return Kind::None;
+        const Kind ignored = pending_;
+        pending_ = Kind::None;
+        return ignored;
+    }
+
+private:
+    Kind pending_ = Kind::None;
+    int polls_ = 0;
 };
 
 } // namespace component

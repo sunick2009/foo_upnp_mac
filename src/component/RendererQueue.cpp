@@ -25,12 +25,14 @@ QueueCommand RendererQueue::replace(std::vector<QueueEntry> entries, size_t star
     active_ = true;
     uriEchoed_ = false;
     ignoreUris_ = false;
+    rejected_ = false;
     return playIndex(start);
 }
 
 void RendererQueue::clear() {
     uriEchoed_ = false;
     ignoreUris_ = false;
+    rejected_ = false;
     entries_.clear();
     current_ = 0;
     active_ = false;
@@ -46,6 +48,8 @@ std::optional<size_t> RendererQueue::currentIndex() const {
 
 QueueCommand RendererQueue::playIndex(size_t index) {
     current_ = index;
+    previousUri_ = lastSeenUri_;
+    foreignPolls_ = 0;
     sawPlaying_ = false;
     userStopped_ = false;
     nextQueued_ = false;
@@ -53,6 +57,7 @@ QueueCommand RendererQueue::playIndex(size_t index) {
 }
 
 QueueCommand RendererQueue::onPoll(const RendererSnapshot& snapshot) {
+    lastSeenUri_ = snapshot.trackUri;
     if (!active_) return QueueCommand::none();
 
     const bool hasNext = current_ + 1 < entries_.size();
@@ -69,35 +74,46 @@ QueueCommand RendererQueue::onPoll(const RendererSnapshot& snapshot) {
 
     if (!uri.empty() && uri == entries_[current_].uri) uriEchoed_ = true;
 
-    if (!uri.empty() && uri != entries_[current_].uri && !uriEchoed_ &&
-        isPlayingLike(snapshot.state)) {
-        // Never seen our URI echoed: assume the renderer rewrites URIs.
-        ignoreUris_ = true;
-        nextSupported_ = false;
-        nextQueued_ = false;
-        sawPlaying_ = true;
-        return QueueCommand::none();
-    }
-
     if (!uri.empty() && uri != entries_[current_].uri) {
         if (hasNext && nextQueued_ && uri == entries_[current_ + 1].uri) {
-            // The renderer advanced on its own (SetNext / gapless).
+            // The renderer advanced on its own (SetNext / gapless). It only
+            // reaches the prequeued URI by playing it, even if it already
+            // stopped between two polls (a short track): count it as
+            // played so the stopped branch pushes the next one.
             ++current_;
             uriEchoed_ = true;
-            // The renderer only reaches the prequeued URI by playing it,
-            // even if it already stopped between two polls (a short track):
-            // count it as played so the stopped branch pushes the next one.
             sawPlaying_ = true;
             nextQueued_ = false;
-        } else if (isPlayingLike(snapshot.state)) {
+            foreignPolls_ = 0;
+        } else if (snapshot.state != upnp::TransportState::Playing) {
+            // Stale URI while stopped or TRANSITIONING (before our
+            // SetAVTransportURI took effect; foo_upnp reports the old
+            // track while TRANSITIONING): wait for the next poll.
+            foreignPolls_ = 0;
+            return QueueCommand::none();
+        } else if (uri == previousUri_ && !sawPlaying_) {
+            // Still playing what it played before our PlayEntry, and the
+            // entry was never seen playing. Give the renderer a few polls
+            // to switch; after that it did not take the entry.
+            if (++foreignPolls_ >= kRejectPolls) {
+                active_ = false;
+                rejected_ = true;
+            }
+            return QueueCommand::none();
+        } else if (!uriEchoed_) {
+            // Never seen our URI echoed: assume the renderer rewrites URIs.
+            ignoreUris_ = true;
+            nextSupported_ = false;
+            nextQueued_ = false;
+            sawPlaying_ = true;
+            return QueueCommand::none();
+        } else {
             // Playing something we did not push: hand control back.
             active_ = false;
             return QueueCommand::none();
-        } else {
-            // Stale URI while stopped (e.g. before our SetAVTransportURI
-            // took effect): wait for the next poll.
-            return QueueCommand::none();
         }
+    } else {
+        foreignPolls_ = 0;
     }
 
     if (isPlayingLike(snapshot.state)) {
