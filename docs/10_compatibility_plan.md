@@ -78,7 +78,83 @@ Renderer 仍未啟用，description 只有 MediaServer。各服務 SCPD 宣告�
 | X_MS_MediaReceiverRegistrar:1 | IsAuthorized, RegisterDevice, IsValidated |
 | `urn:bubblesoft-com:service:Control:1` | Restart |
 
-Renderer 啟用後以同一指令補上 AVTransport / RenderingControl 的盤點（#27）。
+Renderer 啟用後的盤點見下一節。
+
+### foo_upnp 0.99.49 Renderer 實測紀錄（2026-12-08～10，CLI 級，#27）
+
+環境：Windows foobar2000 1.6.10 + foo_upnp 0.99.49（zh-CN），Mac 經
+VPN（netbird）連線。控制端為 `upnp-browser-cli renderer …`。
+
+**連線**
+
+- Renderer 是另一個 root device，有自己的 HTTP port（實測 1102，
+  foo_upnp 沒有設定項，重啟後是否固定未驗證），與 MediaServer（2333）
+  分開。MediaServer 的 description 不會列出 Renderer。
+- Renderer 的 description 在**根路徑** `http://<host>:<port>/`；
+  `/DeviceDescription.xml` 回 404。
+- friendlyName 為 `foobaka 渲染器 [<主機名>]`。
+- 點對點 VPN 不轉送 multicast，SSDP 找不到；對該主機 UDP 1900 送
+  unicast M-SEARCH 也沒有回應。此環境只能手動輸入 URL；port 可在
+  Windows 用 `Get-NetTCPConnection -State Listen -OwningProcess
+  (Get-Process foobar2000).Id` 查出。
+- GENA 訂閱可用（`SUBSCRIBE …/AVTransport/<udn>/event.xml`），會送
+  `TransportState` 的 LastChange。
+
+**SCPD 宣告的 action**
+
+| 服務 | Actions |
+|---|---|
+| AVTransport:1 | GetCurrentTransportActions, GetDeviceCapabilities, GetMediaInfo, GetPositionInfo, GetTransportInfo, GetTransportSettings, Next, Pause, Play, Previous, Seek, SetAVTransportURI, SetNextAVTransportURI, SetPlayMode, Stop |
+| ConnectionManager:1 | GetCurrentConnectionInfo, GetProtocolInfo, GetCurrentConnectionIDs |
+| RenderingControl:1 | GetVolume, SetVolume, GetMute, SetMute, GetVolumeDB, SetVolumeDB, GetVolumeDBRange, GetLoudness, SetLoudness, ListPresets, SelectPreset，以及一組影像相關的 Get/Set（Brightness、Contrast…） |
+
+Sink：`audio/L16`、`mp3`、`x-mp3`、`mpeg`、`x-ms-wma`、`wma`、`mpeg3`、
+`wav`、`x-wav`、`ogg`、`x-ogg`、`musepack`、`flac`、`x-flac`、`mp4`、
+`m4a`、`aiff`、`x-aiff`、`basic`、`x-wavpack`、
+`application/octet-stream`（皆 `http-get:*:<mime>:*`）。
+`GetCurrentTransportActions` 固定回 `Play,Pause,Stop,Seek,Next,Previous`。
+
+**各 action 的實際行為**（「回 OK」指 SOAP 回應成功）
+
+| Action | 結果 |
+|---|---|
+| SetAVTransportURI + Play（對方 STOPPED） | 有效。`TRANSITIONING` → `PLAYING`，`TrackURI`、標題、長度都回報我們送的內容；曲目結束後回到 `STOPPED`。 |
+| SetAVTransportURI + Play（對方正在播放本機播放清單） | 回 OK 但被忽略，不會來抓我們的 URL，繼續播本機曲目。 |
+| SetAVTransportURI + Play（對方暫停在本機曲目） | 回 OK；`GetMediaInfo.CurrentURI` 變成我們的 URI，但 Play 只讓暫停中的本機曲目繼續播。 |
+| Play（已在 PLAYING） | 從頭重播目前曲目。 |
+| Pause | 回 OK 但被忽略，持續播放（使用者實際聽過確認；訂閱 GENA、換 User-Agent 也一樣）。 |
+| Stop | 回 OK 但被忽略；對方播放中、暫停中都一樣。 |
+| Seek（REL_TIME） | 來源支援 HTTP Range 時有效（對方以 `Range: bytes=<offset>-` 重新取檔）。來源不支援 Range 時從頭重播；來源是即時轉檔串流時 foobar2000 顯示「解码失败 (网络错误)」。 |
+| Next / Previous | 控制的是對方 foobar2000 的**本機播放清單**，與我們送的 URI 無關；會讓對方開始播本機曲目，之後無法從遠端停止。 |
+| SetNextAVTransportURI | 回 OK，`GetMediaInfo.NextURI` 會回報；但目前曲目播完後直接 `STOPPED`，不會接續。未設定時 `NextURI` 為 `NOT_IMPLEMENTED`。 |
+| GetVolume / GetMute | 有效（0–100）。 |
+
+**狀態回報**
+
+- 對方播放本機曲目時，`GetPositionInfo.TrackURI` 是固定的佔位值
+  `http://127.0.0.1/fail`，標題與長度是本機曲目的。可用這個值判斷
+  「對方正在播自己的東西」。
+- `AbsTime` 為 `NOT_IMPLEMENTED`，`RelCount`／`AbsCount` 為 2147483647。
+- 取檔的 User-Agent 是 `foobar2000/1.6.10`；開始播放時會對同一個 URL
+  連續開啟約 7 次（含一次 `Range: bytes=44-`）。
+
+**同機 MediaServer 當來源會卡住**
+
+把 foo_upnp 自己 MediaServer 的曲目（`…/content/<id>.wav?…&convert=wav`，
+即時轉檔）推給同一個 foobar2000 的 Renderer，可以播放，但每次 Play 之後
+整個 foobar2000 會停止回應 1～3 分鐘（AVTransport 請求逾時，
+RenderingControl 仍回應），之後自行恢復。來源改為另一台機器上的靜態
+檔案則完全不會卡。推測與上面「連續開啟約 7 次」加上同一程序內即時轉檔
+有關，未進一步驗證。該 MediaServer 對每首曲目只提供轉檔後的資源
+（`convert=lpcm`、`convert=wav`），沒有原始檔。
+
+**對控制端的影響**
+
+- 只能在對方 `STOPPED` 時開始 Play To；對方在播自己的東西時要請使用者
+  先在對方停止。
+- Pause／Stop 不可靠：送出後要用輪詢結果確認，沒有生效就要告知使用者。
+- 自動接續不能依賴 SetNext，要用「停止後推下一首」（ADR-018 §6 已涵蓋）。
+- 控制列的「上一首／下一首」在沒有佇列時不應送 AVTransport Next／Previous。
 
 ### foo_upnp quirks（相容性差異）
 
@@ -95,6 +171,10 @@ Renderer 啟用後以同一指令補上 AVTransport / RenderingControl 的盤點
    `SERVER:`。底層是 Platinum UPnP SDK。探索時不可依賴 SERVER header；
    `parseSsdpResponse` 只要求 `LOCATION`（測試：`parses a real foo_upnp
    SSDP response`）。
+6. **Renderer 的多個 AVTransport action 回成功但不執行**（Pause、Stop，
+   以及對方非 STOPPED 時的 SetAVTransportURI）。詳見上方 Renderer 實測
+   紀錄；控制端不可把 SOAP 成功當作指令已生效。
+7. **Renderer description 在根路徑**，port 與 MediaServer 不同。
 
 † 2026-07-18 元件級實測（foobar2000 v2.25.8 ARM64 + DMS Browser
 0.2.0-dev）：browse → All Music 13 首（中日文標題正常）→ 加入 →
